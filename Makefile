@@ -21,7 +21,7 @@ help:
 	@echo "    rpi-setup      Install system deps and Go on the RPi (first-time only)"
 	@echo "    deploy-services Install/enable user systemd services and kiosk scripts"
 	@echo "    deploy         Sync source to RPi, build there, and restart the service"
-	@echo "    deploy-run     deploy + attach an interactive SSH session to the process"
+	@echo "    deploy-run     deploy + follow the robot log"
 	@echo ""
 	@echo "  Linux test machine (LINUX_HOST defaults to mattmc@fuego):"
 	@echo "    deploy-src     Sync source to a Linux host, build there, and print run instructions"
@@ -102,36 +102,38 @@ rpi-setup:
 
 .PHONY: deploy-services
 deploy-services:
-	@echo "==> Installing user services and kiosk scripts on $(ROBOT_HOST) ..."
-	ssh $(ROBOT_HOST) "mkdir -p $(REMOTE_DIR) ~/.local/bin ~/.config/systemd/user"
-	rsync -av deploy/ $(ROBOT_HOST):$(REMOTE_DIR)/deploy/
-	ssh $(ROBOT_HOST) "install -Dm755 $(REMOTE_DIR)/deploy/bin/tppv4-kiosk ~/.local/bin/tppv4-kiosk"
-	ssh $(ROBOT_HOST) "install -Dm755 $(REMOTE_DIR)/deploy/bin/tppv4-kiosk-postcheck ~/.local/bin/tppv4-kiosk-postcheck"
-	ssh $(ROBOT_HOST) "install -Dm644 $(REMOTE_DIR)/deploy/systemd/user/tppv4-robot.service ~/.config/systemd/user/tppv4-robot.service"
-	ssh $(ROBOT_HOST) "install -Dm644 $(REMOTE_DIR)/deploy/systemd/user/tppv4-kiosk.service ~/.config/systemd/user/tppv4-kiosk.service"
-	ssh $(ROBOT_HOST) "sudo loginctl enable-linger \$$USER"
-	ssh $(ROBOT_HOST) "systemctl --user daemon-reload && systemctl --user enable --now tppv4-robot.service tppv4-kiosk.service"
-	@echo "==> Services installed and enabled on $(ROBOT_HOST)."
+	@echo "==> Installing user services, kiosk scripts and audio config on $(ROBOT_HOST) ..."
+	ssh $(ROBOT_HOST) "mkdir -p $(REMOTE_DIR)/deploy"
+	rsync -a --delete deploy/ $(ROBOT_HOST):$(REMOTE_DIR)/deploy/
+	ssh $(ROBOT_HOST) "cd $(REMOTE_DIR)/deploy && \
+	  install -Dm755 bin/tppv4-kiosk ~/.local/bin/tppv4-kiosk && \
+	  install -Dm755 bin/tppv4-kiosk-postcheck ~/.local/bin/tppv4-kiosk-postcheck && \
+	  install -Dm644 systemd/user/tppv4-robot.service ~/.config/systemd/user/tppv4-robot.service && \
+	  install -Dm644 systemd/user/tppv4-kiosk.service ~/.config/systemd/user/tppv4-kiosk.service && \
+	  install -Dm644 pipewire/90-tpp-hdmi.conf ~/.config/pipewire/pipewire.conf.d/90-tpp-hdmi.conf"
+	ssh $(ROBOT_HOST) "loginctl show-user \$$USER -p Linger | grep -q yes || sudo loginctl enable-linger \$$USER"
+	ssh $(ROBOT_HOST) "systemctl --user daemon-reload && systemctl --user enable tppv4-robot.service tppv4-kiosk.service"
 
+# Installs into REMOTE_DIR, the directory the services run from. Private files
+# there (config.yaml, robot.env) are never overwritten.
 .PHONY: deploy
-deploy:
+deploy: deploy-services
 	@echo "==> Syncing source to $(ROBOT_HOST):$(REMOTE_DIR) ..."
-	ssh $(ROBOT_HOST) "mkdir -p $(REMOTE_DIR)"
-	rsync -av --exclude='.git' --exclude='vendor' --exclude='*.test' \
-	  $(ROBOT_DIR)/  $(ROBOT_HOST):$(REMOTE_DIR)/$(ROBOT_DIR)/
-	rsync -av $(PILOT_DIR)/  $(ROBOT_HOST):$(REMOTE_DIR)/$(PILOT_DIR)/
+	rsync -a --delete --exclude='vendor' --exclude='config.yaml' --exclude='*.test' \
+	  $(ROBOT_DIR)/ $(ROBOT_HOST):$(REMOTE_DIR)/$(ROBOT_DIR)/
+	rsync -a --delete $(PILOT_DIR)/ $(ROBOT_HOST):$(REMOTE_DIR)/$(PILOT_DIR)/
+	ssh $(ROBOT_HOST) "test -e $(REMOTE_DIR)/robot.env || install -m600 $(REMOTE_DIR)/deploy/bench.env $(REMOTE_DIR)/robot.env"
 	@echo "==> Building on RPi ..."
 	ssh $(ROBOT_HOST) "cd $(REMOTE_DIR)/$(ROBOT_DIR) && \
-	  PATH=\$$PATH:/usr/local/go/bin go build -o ../$(BINARY) ./cmd/robot && echo 'Build OK'"
-	ssh $(ROBOT_HOST) "systemctl --user restart tppv4-robot && echo 'Service restarted'"
-	@echo ""
-	@echo "Deployed to $(ROBOT_HOST). To run:"
-	@echo "  ssh $(ROBOT_HOST) 'cd $(REMOTE_DIR) && ./$(BINARY)'"
-	@echo "  Pilot UI: http://tpp.local:8080"
+	  /usr/local/go/bin/go build -o ../$(BINARY).new ./cmd/robot && cd .. && \
+	  { test ! -e $(BINARY) || cp -p $(BINARY) $(BINARY).previous; } && mv $(BINARY).new $(BINARY)"
+	ssh $(ROBOT_HOST) "systemctl --user restart tppv4-robot tppv4-kiosk && sleep 3 && \
+	  systemctl --user is-active tppv4-robot tppv4-kiosk && curl -fsS -o /dev/null http://localhost:8080/"
+	@echo "Deployed to $(ROBOT_HOST)."
 
 .PHONY: deploy-run
 deploy-run: deploy
-	ssh -t $(ROBOT_HOST) "cd $(REMOTE_DIR) && ./$(BINARY)"
+	ssh -t $(ROBOT_HOST) "journalctl _SYSTEMD_USER_UNIT=tppv4-robot.service -f"
 
 .PHONY: clean
 clean:

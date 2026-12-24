@@ -2,10 +2,14 @@
 Description=TPPV4 Robot Process
 After=network-online.target
 Wants=network-online.target
+# Keep retrying if the servo controller or camera is slow to appear at boot.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 WorkingDirectory=%h/tppv4
+Environment=MAESTRO_PORT=none MOTOR_DRIVER=noop
+EnvironmentFile=-%h/tppv4/robot.env
 ExecStart=%h/tppv4/tppv4-robot
 Restart=always
 RestartSec=2
