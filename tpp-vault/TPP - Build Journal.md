@@ -127,4 +127,7 @@ TPP-05 · `robot/internal/media/hwvideo.go`: `ffmpeg` reads webcam MJPEG, encode
 
 One 30 s CPU sample and 50 s of video each. Race tests passed; ffmpeg exits when the session ends. The webcam alone delivered 24-28 fps. Not measured: latency. Owner confirmed video is good on iPhone. Not yet checked: this build across a reboot.
 
+## 2026-12-24 · Owner reboot test
+TPP-07 · Owner rebooted with the hardware-video build: "that time it went smooth". Timed from omen: page unreachable to served again in 52 s. Robot listening about 27 s after kernel start, after one retry because the microphone was not ready. Pilot connected, Pi display played video and audio. A single trial.
+
 For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.
