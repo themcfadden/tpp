@@ -1,0 +1,2 @@
+# ModemManager probes any USB serial port and holds the Maestro for ~90 s at boot.
+ACTION!="remove", SUBSYSTEMS=="usb", ATTRS{idVendor}=="1ffb", ENV{ID_MM_DEVICE_IGNORE}="1"

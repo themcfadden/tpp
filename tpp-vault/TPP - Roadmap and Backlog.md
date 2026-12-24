@@ -97,3 +97,4 @@ Checked lines record completed work at the stated scope. Open lines retain the r
 - [ ] **07d · Remaining.** Test cold boot, prolonged calls, network failure, service restart, rollback and direct/relayed routes. Record revision, environment and results.
 
 **Exit:** Another operator can deploy from a clean checkout, reproduce checks and recover a failed session without unintended movement.
+- [x] **07 · Persistent install (part).** `make deploy` updates the running services; verified across a reboot. [[TPP - Build Journal#2026-12-24 · Persistent install and reboot|Evidence]]

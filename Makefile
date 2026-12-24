@@ -111,6 +111,8 @@ deploy-services:
 	  install -Dm644 systemd/user/tppv4-robot.service ~/.config/systemd/user/tppv4-robot.service && \
 	  install -Dm644 systemd/user/tppv4-kiosk.service ~/.config/systemd/user/tppv4-kiosk.service && \
 	  install -Dm644 pipewire/90-tpp-hdmi.conf ~/.config/pipewire/pipewire.conf.d/90-tpp-hdmi.conf"
+	ssh $(ROBOT_HOST) "cmp -s $(REMOTE_DIR)/deploy/udev/70-tpp-maestro.rules /etc/udev/rules.d/70-tpp-maestro.rules || \
+	  { sudo install -m644 $(REMOTE_DIR)/deploy/udev/70-tpp-maestro.rules /etc/udev/rules.d/ && sudo udevadm control --reload; }"
 	ssh $(ROBOT_HOST) "loginctl show-user \$$USER -p Linger | grep -q yes || sudo loginctl enable-linger \$$USER"
 	ssh $(ROBOT_HOST) "systemctl --user daemon-reload && systemctl --user enable tppv4-robot.service tppv4-kiosk.service"
 

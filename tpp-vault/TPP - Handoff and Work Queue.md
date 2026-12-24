@@ -7,9 +7,8 @@ tags: [tpp]
 # TPP - Handoff and Work Queue
 
 ## Current checkpoint · 2026-12-24
-- **Active deployment:** `/home/mattmc/tpp-dev-obacxJuJ` with live bench aiming, drive no-op. See [[TPP - Build Journal#2026-12-24 · Live bench aiming]] for rollback.
-- **Calibrator:** stopped. The robot service owns the Maestro port.
-- **Next:** Live aiming confirmed by owner and work committed and pushed to GitHub. Next: iPhone test over Tailscale Serve, see [[TPP - Build Journal#2026-12-24 · Tailscale Serve on the Pi]]. Public access paused. iPhone robot video confirmed working by owner; committed locally, not pushed: [[TPP - Build Journal#2026-12-24 · iPhone robot video]].
+- **Active deployment:** `~/tppv4` on the Pi, installed with `make deploy`; survives reboot. See [[TPP - Build Journal#2026-12-24 · Persistent install and reboot]]. https://tpp.taile0e0db.ts.net (tailnet only).
+- **Next:** measure VP8 load, then try the Pi hardware H.264 encoder. Public access paused.
 
 ## Active claims
-None.
+TPP-05 | Hermes 2026-12-24 | video encoder, robot/internal/media | active

@@ -103,4 +103,10 @@ TPP-04 · Owner approved. Installed Tailscale 1.106.6 on the Pi (`tpp`), owner a
 TPP-03 / 05 · Owner saw no robot video on the iPhone; the Pi log showed the session connected. Cause not confirmed; suspected iOS autoplay. `pilot/js/webrtc.js`: mute the video element (audio has its own element), retry playback on tap, and show video statistics with `?debug`. webrtc Go tests and Node tests passed. Copied to the Pi without restart; previous file `/home/mattmc/tpp-dev-obacxJuJ/webrtc.js.before-ios`. iPhone result pending; uncommitted.
 - Follow-up: phone statistics (sent to the robot log as `pilot report`) showed video bytes arriving, `codec none`, zero frames. `mediadevices` writes VP8 with payload type 96 regardless of negotiation. Added `robot/internal/media/payload.go` and a test to use the negotiated type; deployed with a restart (previous binary `tppv4-robot.before-report`). Autoplay was probably not the cause. Owner confirmed iPhone video works. Temporary statistics reporting removed and redeployed; the iOS mute and tap retry remain.
 
+## 2026-12-24 · Persistent install and reboot
+TPP-07 · Services now run from `~/tppv4`; `make deploy` installs units, kiosk scripts, audio config and a udev rule. Bench settings live in `~/tppv4/robot.env` (from `deploy/bench.env`, never overwritten). Removed the service drop-in and an old autostart entry that opened a second kiosk. Backup `~/tpp-backup-4jdbaDEV`; previous binary `~/tppv4/tppv4-robot.previous`.
+- Owner power cycle: robot failed 8 times over about 90 s with the Maestro port busy (ModemManager probing it). It recovered because the unit has no start limit.
+- Added `deploy/udev/70-tpp-maestro.rules` (`ID_MM_DEVICE_IGNORE`). Owner approved a reboot: zero robot restarts, no probing, four channels off, HDMI audio default, one kiosk, Tailscale URL 200. Kiosk retried once before Wayland was ready.
+- Old `~/tpp-dev-*` folders are unused and can be deleted when the owner agrees.
+
 For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.
