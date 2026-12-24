@@ -151,4 +151,9 @@ Owner verified the pointer parks correctly. Camera, Pointer and Drive now use tr
 ## 2026-12-24 · Pi display recovery
 TPP-05 atop `e51d73c`. The Pi reported playing while owner saw a frozen image. `pilot/display.html` now confirms actual presentation before ending keyframe requests and reconnects only the display after 3 s without frames (8 s at startup). One retry until 10 s of steady video or no pilot. `tests/display-frames.test.mjs` failed before the change; 11 Node checks passed after. Verified served bytes and restarted kiosk only (backup `~/tppv4/before-display.hyNqpMMW/display.html`). Live bench: 480×640, stall after 652 frames at 12:02:20, first 640×480 frame at 12:02:22 after one keyframe request. Recovery, not prevention; repeated rotations still need owner confirmation.
 
+## 2026-12-24 · Controls and documentation check
+TPP-02/03/07 · Reviewed source through `5820388` on `tppv4`. `b8b0367` added CENTER CAMERA (`pilot/index.html`, `pilot/js/controls.js`): pressing the label requests pan/tilt zero and resets the knob without starting a drag. The dispatcher maps zero to each saved axis center. ±90 pan and ±45 tilt span the calibrated ranges, not measured physical angles. Physical camera centering still needs confirmation.
+
+`robot/cmd/robot/main.go` parks the pointer on bench startup; `robot/internal/control/dispatcher.go` parks on stop or expiry of fresh pointer commands. The pilot repeats aim while held. The owner confirmed parking, not an electrical cutoff. No emitter is attached. `e51d73c` added independent square travel. Reran `node --test tests/*.test.mjs` on omen: 11 passed. This documentation pass changed no code, deployed nothing and did not exercise hardware.
+
 For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.
