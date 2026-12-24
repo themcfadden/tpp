@@ -90,7 +90,7 @@ GO_VER     := 1.26.3
 .PHONY: rpi-setup
 rpi-setup:
 	@echo "==> Installing system dependencies on $(ROBOT_HOST) ..."
-	ssh $(ROBOT_HOST) "sudo apt-get update && sudo apt-get install -y libvpx-dev libasound2-dev"
+	ssh $(ROBOT_HOST) "sudo apt-get update && sudo apt-get install -y libvpx-dev libasound2-dev ffmpeg"
 	@echo "==> Installing Go $(GO_VER) on $(ROBOT_HOST) ..."
 	ssh $(ROBOT_HOST) " \
 	  curl -fsSL https://go.dev/dl/go$(GO_VER).linux-arm64.tar.gz | sudo tar -C /usr/local -xz && \

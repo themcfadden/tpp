@@ -115,4 +115,16 @@ TPP-07 · Owner could not connect. Every session failed with `GetUserMedia: fail
 ## 2026-12-24 · Boot check verified
 TPP-07 · The device-count check above did not work: all devices were listed but sessions still failed. Replaced `devices.go` with `probe.go`, which opens camera and microphone before serving. Reboot test (owner approved): first start logged `microphone not usable`, one retry 3 s later succeeded, and the first pilot connection received video.
 
+## 2026-12-24 · Hardware H.264 video
+TPP-05 · `robot/internal/media/hwvideo.go`: `ffmpeg` reads webcam MJPEG, encodes with the Pi 4 hardware encoder and sends RTP that the robot forwards; audio still uses `mediadevices`. Enabled by `VIDEO_ENCODER=h264-hw` in `~/tppv4/robot.env`; delete the line and restart to return to software VP8.
+
+| Same headless driver over Tailscale, Pi display active | Software VP8 | Hardware H.264 |
+|---|---|---|
+| Frames per second received, 640x480 | 11.7 | 29.1 |
+| Video bitrate, kbit/s | 565 | 983 |
+| Robot service CPU, share of one core | 118% | 52% |
+| Whole Pi busy | 41% | 27% |
+
+One 30 s CPU sample and 50 s of video each. Race tests passed; ffmpeg exits when the session ends. The webcam alone delivered 24-28 fps. Not measured: latency. Not yet checked: iPhone, and this build across a reboot.
+
 For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.

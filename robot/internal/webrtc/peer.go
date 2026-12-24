@@ -401,6 +401,7 @@ func (m *Manager) runSession(conn *websocket.Conn) error {
 	// Add robot camera + mic tracks. If a local media track ends, force a
 	// pilot reconnect so the UI does not stay on a frozen last frame.
 	var mediaReconnectOnce sync.Once
+	defer m.mediaCtrl.Release()
 	if err := m.mediaCtrl.AddTracksTo(peerConn, func() {
 		mediaReconnectOnce.Do(func() {
 			controls.Close()

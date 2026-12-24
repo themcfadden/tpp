@@ -39,6 +39,46 @@ type Controller struct {
 	mu            sync.Mutex
 	stream        mediadevices.MediaStream
 	captureMode   videoCaptureMode
+	stopVideo     func() // hardware encoder, when one is running
+}
+
+func (c *Controller) hardware() bool { return c.cfg.VideoEncoder == "h264-hw" }
+
+// Release stops the hardware encoder at the end of a pilot session.
+func (c *Controller) Release() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.releaseLocked()
+}
+
+func (c *Controller) releaseLocked() {
+	if c.stopVideo != nil {
+		c.stopVideo()
+		c.stopVideo = nil
+	}
+}
+
+func (c *Controller) addHardwareVideo(pc *webrtc.PeerConnection, onEnd func()) error {
+	track, err := webrtc.NewTrackLocalStaticRTP(webrtc.RTPCodecCapability{
+		MimeType:    webrtc.MimeTypeH264,
+		ClockRate:   90000,
+		SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
+	}, "video", "robot")
+	if err != nil {
+		return err
+	}
+	if _, err := pc.AddTransceiverFromTrack(track,
+		webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendrecv},
+	); err != nil {
+		return fmt.Errorf("media: add video transceiver: %w", err)
+	}
+	c.stopVideo, err = startEncoder("ffmpeg", func(port int) []string {
+		return hardwareArgs(c.cfg.CameraDevice, c.cfg.VideoBitrate, port)
+	}, track, func(err error) {
+		log.Print(err)
+		onEnd()
+	})
+	return err
 }
 
 type videoCaptureMode int
@@ -98,8 +138,9 @@ func (c *Controller) AddTracksTo(pc *webrtc.PeerConnection, onTrackEnd func()) e
 	}
 
 	mode := c.captureMode
+	c.releaseLocked()
 
-	stream, err := mediadevices.GetUserMedia(mediadevices.MediaStreamConstraints{
+	constraints := mediadevices.MediaStreamConstraints{
 		Video: func(mc *mediadevices.MediaTrackConstraints) {
 			mc.DeviceID = prop.String(c.cfg.CameraDevice)
 			mc.Width = prop.Int(640)
@@ -114,7 +155,12 @@ func (c *Controller) AddTracksTo(pc *webrtc.PeerConnection, onTrackEnd func()) e
 			mc.ChannelCount = prop.Int(1)
 		},
 		Codec: c.codecSelector,
-	})
+	}
+	if c.hardware() {
+		constraints.Video = nil // ffmpeg owns the camera
+		mode = captureModeDefault
+	}
+	stream, err := mediadevices.GetUserMedia(constraints)
 	if err != nil {
 		if mode == captureModeMJPEG {
 			log.Printf("media: MJPEG capture failed (%v); retrying with default frame format", err)
@@ -143,6 +189,12 @@ func (c *Controller) AddTracksTo(pc *webrtc.PeerConnection, onTrackEnd func()) e
 	c.stream = stream
 
 	var onceEnd sync.Once
+	// Video goes first so it keeps the first media section.
+	if c.hardware() {
+		if err := c.addHardwareVideo(pc, func() { onceEnd.Do(onTrackEnd) }); err != nil {
+			return err
+		}
+	}
 	for _, track := range stream.GetTracks() {
 		track.OnEnded(func(err error) {
 			if err != nil {

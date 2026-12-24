@@ -3,6 +3,7 @@ package media
 import (
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/pion/mediadevices"
@@ -14,6 +15,10 @@ import (
 // usable then stays unusable until a restart. A listed device is not enough.
 func (c *Controller) Probe() error {
 	return probe(func(video bool) error {
+		if video && c.hardware() {
+			_, err := os.Stat(c.cfg.CameraDevice)
+			return err
+		}
 		constraints := mediadevices.MediaStreamConstraints{Codec: c.codecSelector}
 		if video {
 			constraints.Video = func(mc *mediadevices.MediaTrackConstraints) {

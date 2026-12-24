@@ -13,6 +13,7 @@ type Config struct {
 	Axes         map[string]Axis `yaml:"-"`
 	HTTPPort     int             `yaml:"http_port"`
 	CameraDevice string          `yaml:"camera_device"`
+	VideoEncoder string          `yaml:"video_encoder"` // "h264-hw" (Pi 4), otherwise software VP8
 	VideoBitrate int             `yaml:"video_bitrate"`
 
 	MaestroMappingVerified bool   `yaml:"maestro_mapping_verified"`
@@ -73,6 +74,7 @@ func Load(path string) (Config, error) {
 	overrideString(&cfg.MotorDriver, "MOTOR_DRIVER")
 	overrideString(&cfg.MotorPort, "MOTOR_PORT")
 	overrideString(&cfg.CameraDevice, "CAMERA_DEVICE")
+	overrideString(&cfg.VideoEncoder, "VIDEO_ENCODER")
 	overrideInt(&cfg.HTTPPort, "HTTP_PORT")
 	overrideInt(&cfg.VideoBitrate, "VIDEO_BITRATE")
 	overrideInt(&cfg.MotorBaud, "MOTOR_BAUD")
