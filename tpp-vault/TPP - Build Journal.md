@@ -136,4 +136,7 @@ TPP-05 · Owner closed the omen driver and connected by iPhone: video absent, th
 ## 2026-12-24 · iPhone video freezes on rotation
 TPP-05 · Owner found the freeze happens when rotating the iPhone. While stuck, the phone had sent no stall report, so frames appeared to keep arriving: likely Safari stopped drawing them (not proven). `pilot/js/webrtc.js` now reattaches the video on `orientationchange`. Owner: "it seem more robust now"; reports show frames advancing across rotations. Video logging kept (`pilot video:` and encoder frame counts). A headless driver ran 16 connections without failure.
 
+## 2026-12-24 · Rotation fix accepted
+TPP-05 · Owner: "it is working very well. I consider it done."
+
 For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.

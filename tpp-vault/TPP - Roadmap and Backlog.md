@@ -99,3 +99,4 @@ Checked lines record completed work at the stated scope. Open lines retain the r
 **Exit:** Another operator can deploy from a clean checkout, reproduce checks and recover a failed session without unintended movement.
 - [x] **07 · Persistent install (part).** `make deploy` updates the running services; verified across a reboot. [[TPP - Build Journal#2026-12-24 · Persistent install and reboot|Evidence]]
 - [x] **05 · Hardware video encoding (part).** 29 fps at about half the previous CPU. iPhone and latency checks remain. [[TPP - Build Journal#2026-12-24 · Hardware H.264 video|Evidence]]
+- [x] **05 · iPhone video rotation.** Owner accepted. [[TPP - Build Journal#2026-12-24 · Rotation fix accepted|Evidence]]
