@@ -142,4 +142,7 @@ TPP-05 · Owner: "it is working very well. I consider it done."
 ## 2026-12-24 · Mute buttons
 TPP-03 · Two buttons under STOP. "Mute mic" disables the pilot's microphone track, so silence is sent; "Mute robot" mutes playback in the pilot browser (the robot keeps sending). Choices survive reconnects, not a page reload. `pilot/js/audio.js` with a test; six Node tests pass; no overlap at four screen sizes. Copied to the Pi without restart. Audible effect not verified: the owner was connected.
 
-For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.
+## 2026-12-24 · Mute buttons missing on iPhone
+TPP-03 · Owner saw the buttons on omen but not iPhone. Likely cause: the robot sent no `Cache-Control`, so Safari reused an old stylesheet (not confirmed). Pilot files now send `no-cache`; stylesheet and `webrtc.js` URLs carry `?v=2`. Deployed with a restart; owner check pending.
+
+& date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.

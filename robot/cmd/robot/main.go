@@ -151,7 +151,7 @@ func main() {
 		w.Header().Set("Cache-Control", "no-store")
 		http.ServeFile(w, r, pilotDir+"/display.html")
 	})
-	mux.Handle("/", http.FileServer(http.Dir(pilotDir)))
+	mux.Handle("/", revalidate(http.FileServer(http.Dir(pilotDir))))
 
 	addr := fmt.Sprintf(":%d", cfg.HTTPPort)
 	if cfg.Axes != nil {
@@ -175,6 +175,15 @@ func main() {
 		log.Printf("shutdown stop: %v", err)
 	}
 	_ = server.Shutdown(context.Background())
+}
+
+// revalidate makes browsers check for a newer page, script or stylesheet before
+// using a cached copy, so an update never mixes old and new files.
+func revalidate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func initializeOutputs(maestroCtrl interface {
