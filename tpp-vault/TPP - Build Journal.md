@@ -112,4 +112,7 @@ TPP-07 · Services now run from `~/tppv4`; `make deploy` installs units, kiosk s
 ## 2026-12-24 · No driver connection after reboot
 TPP-07 · Owner could not connect. Every session failed with `GetUserMedia: failed to find the best driver`. `mediadevices` lists camera and microphone once at program start; after the ModemManager fix the robot started before they were ready (microphone suspected, not confirmed). A service restart fixed it. Added `robot/internal/media/devices.go`: with `TPP_REQUIRE_MEDIA=1` the robot exits until both exist and systemd retries; unit also starts after PipeWire. Deployed; owner's session dropped once and reconnected. **Not yet verified across a reboot.** With no camera or microphone the control page is now unavailable too.
 
+## 2026-12-24 · Boot check verified
+TPP-07 · The device-count check above did not work: all devices were listed but sessions still failed. Replaced `devices.go` with `probe.go`, which opens camera and microphone before serving. Reboot test (owner approved): first start logged `microphone not usable`, one retry 3 s later succeeded, and the first pilot connection received video.
+
 For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.

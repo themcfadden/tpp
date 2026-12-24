@@ -102,7 +102,7 @@ func main() {
 
 	// The service sets this so systemd retries until the devices have appeared.
 	if os.Getenv("TPP_REQUIRE_MEDIA") == "1" {
-		if err := media.Ready(); err != nil {
+		if err := mediaCtrl.Probe(); err != nil {
 			log.Fatal(err)
 		}
 	}
