@@ -125,6 +125,6 @@ TPP-05 · `robot/internal/media/hwvideo.go`: `ffmpeg` reads webcam MJPEG, encode
 | Robot service CPU, share of one core | 118% | 52% |
 | Whole Pi busy | 41% | 27% |
 
-One 30 s CPU sample and 50 s of video each. Race tests passed; ffmpeg exits when the session ends. The webcam alone delivered 24-28 fps. Not measured: latency. Not yet checked: iPhone, and this build across a reboot.
+One 30 s CPU sample and 50 s of video each. Race tests passed; ffmpeg exits when the session ends. The webcam alone delivered 24-28 fps. Not measured: latency. Owner confirmed video is good on iPhone. Not yet checked: this build across a reboot.
 
 For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.
