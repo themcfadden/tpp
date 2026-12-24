@@ -69,7 +69,7 @@ body {
   position: fixed;
   width: 140px;
   height: 140px;
-  border-radius: 50%;
+  border-radius: 0;
   background: transparent;
   color: #142035;
   border: 3px solid currentColor;

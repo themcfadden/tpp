@@ -38,13 +38,10 @@ function attachPad(padId, knobId, onMove, onRelease, opts = {}) {
     const rect   = pad.getBoundingClientRect();
     const cx     = rect.left + rect.width  / 2;
     const cy     = rect.top  + rect.height / 2;
-    const maxR   = rect.width * 0.35;
-    let dx = clientX - cx;
-    let dy = clientY - cy;
-    const dist = Math.hypot(dx, dy);
-    if (dist > maxR) { dx *= maxR / dist; dy *= maxR / dist; }
-    const nx = dx / maxR;   // -1..1
-    const ny = dy / maxR;   // -1..1
+    // Match the knob's 35% travel independently on each axis.
+    const clamp = v => Math.max(-1, Math.min(1, v));
+    const nx = clamp((clientX - cx) / (rect.width * 0.35));
+    const ny = clamp((clientY - cy) / (rect.height * 0.35));
     setKnobPosition(nx, ny);
     onMove(nx, ny);
   }

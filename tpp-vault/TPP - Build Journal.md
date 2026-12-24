@@ -145,4 +145,7 @@ TPP-03 · Two buttons under STOP. "Mute mic" disables the pilot's microphone tra
 ## 2026-12-24 · Mute buttons missing on iPhone
 TPP-03 · Owner saw the buttons on omen but not iPhone. Likely cause: the robot sent no `Cache-Control`, so Safari reused an old stylesheet (not confirmed). Pilot files now send `no-cache`; stylesheet and `webrtc.js` URLs carry `?v=2`. Deployed with a restart; owner check pending.
 
-& date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.
+## 2026-12-24 · Square controls and pointer park
+Owner verified the pointer parks correctly. Camera, Pointer and Drive now use transparent square pads with independent axis limits. All 12 corner cases passed, plus the previous pilot tests. Verified served CSS and JS on the Pi; no restart or physical motion test. Drive remains simulated.
+
+For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.
