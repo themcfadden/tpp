@@ -25,5 +25,8 @@ Owner authorized starting implementation using the review recommendations. Begin
 
 Record decisions here with date, owner, rationale and affected [[TPP - Roadmap and Backlog]] IDs. Retain superseded decisions as history.
 
+## 2026-12-24 · Remote access
+Owner chose Tailscale. Serve (private) for now; public access paused. Adding it later needs a login and TURN first.
+
 ## 2026-12-24 · Live bench servos
 Owner authorized live movement of all bench servos from the pilot page. Applies to loose bench servos only, not an assembled robot, drive motors or internet exposure.

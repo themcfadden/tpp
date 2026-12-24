@@ -163,7 +163,7 @@ func (c *Controller) AddTracksTo(pc *webrtc.PeerConnection, onTrackEnd func()) e
 				onceEnd.Do(onTrackEnd)
 			}
 		})
-		if _, err := pc.AddTransceiverFromTrack(track,
+		if _, err := pc.AddTransceiverFromTrack(negotiated{track},
 			webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendrecv},
 		); err != nil {
 			return fmt.Errorf("media: add transceiver: %w", err)

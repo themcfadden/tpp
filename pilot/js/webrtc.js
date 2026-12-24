@@ -83,7 +83,10 @@ function start(attempt = 0) {
       if (event.track.kind === 'video') {
         // First video track is the main camera; additional tracks could be added later.
         if (videoTrackCount === 0) {
+          robotVideo.muted = true; // video only; iOS autoplays muted video
           robotVideo.srcObject = new MediaStream([event.track]);
+          // Low Power Mode and similar can refuse autoplay: retry on a tap.
+          document.addEventListener('pointerdown', () => robotAudio.play().then(() => robotVideo.play()).catch(() => {}));
           robotVideo.play().catch(e => console.warn('[webrtc] robotVideo autoplay blocked:', e));
         }
         videoTrackCount++;

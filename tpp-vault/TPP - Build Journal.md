@@ -96,4 +96,11 @@ TPP-03d · Owner: "enable everything. this is on the bench. it is just moving se
 ## 2026-12-24 · Pilot aiming confirmed
 TPP-03d · Owner reports live Camera and Pointer control from the pilot page works as expected. Loose bench servos only.
 
+## 2026-12-24 · Tailscale Serve on the Pi
+TPP-04 · Owner approved. Installed Tailscale 1.106.6 on the Pi (`tpp`), owner approved the device. `tailscale serve --bg 8080` gives https://tpp.taile0e0db.ts.net, tailnet only; Funnel not enabled. From omen: page 200 with valid certificate, health OK, websocket 409 because another pilot held the slot. iPhone test pending. Undo with `tailscale serve --https=443 off`.
+
+## 2026-12-24 · iPhone robot video
+TPP-03 / 05 · Owner saw no robot video on the iPhone; the Pi log showed the session connected. Cause not confirmed; suspected iOS autoplay. `pilot/js/webrtc.js`: mute the video element (audio has its own element), retry playback on tap, and show video statistics with `?debug`. webrtc Go tests and Node tests passed. Copied to the Pi without restart; previous file `/home/mattmc/tpp-dev-obacxJuJ/webrtc.js.before-ios`. iPhone result pending; uncommitted.
+- Follow-up: phone statistics (sent to the robot log as `pilot report`) showed video bytes arriving, `codec none`, zero frames. `mediadevices` writes VP8 with payload type 96 regardless of negotiation. Added `robot/internal/media/payload.go` and a test to use the negotiated type; deployed with a restart (previous binary `tppv4-robot.before-report`). Autoplay was probably not the cause. Owner confirmed iPhone video works. Temporary statistics reporting removed and redeployed; the iOS mute and tap retry remain.
+
 For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.
