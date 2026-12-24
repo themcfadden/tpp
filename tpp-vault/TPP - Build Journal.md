@@ -130,4 +130,7 @@ One 30 s CPU sample and 50 s of video each. Race tests passed; ffmpeg exits when
 ## 2026-12-24 · Owner reboot test
 TPP-07 · Owner rebooted with the hardware-video build: "that time it went smooth". Timed from omen: page unreachable to served again in 52 s. Robot listening about 27 s after kernel start, after one retry because the microphone was not ready. Pilot connected, Pi display played video and audio. A single trial.
 
+## 2026-12-24 · iPhone video failed once after switching from omen
+TPP-05 · Owner closed the omen driver and connected by iPhone: video absent, then frozen; an iPhone refresh fixed it. The failed session (11:23:02-11:23:20) connected normally, controls worked and the robot logged no encoder or camera error; omen had disconnected 21 s earlier. Cause unknown: nothing records whether video packets left the robot or reached the phone. Next: add that diagnostic and reproduce.
+
 For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.
