@@ -38,13 +38,8 @@
     const video  = document.getElementById('pilotVideo');
     const audio  = document.getElementById('pilotAudio');
     const status = document.getElementById('status');
-    const STALL_RELOAD_MS = 60000;
-    const CONNECTED_NO_VIDEO_RENEGOTIATE_MS = 8000;
-
-    let lastVideoPlayingTs = 0;
-    let currentPcState = 'new';
-    let stallReloadArmed = false;
-    let connectedNoVideoTimer = null;
+    // Keep the retry budget across display reconnects, not across healthy calls.
+    let recoveryUsed = false;
 
     // ts() returns a compact HH:MM:SS.mmm timestamp for log messages.
     function ts() {
@@ -64,38 +59,41 @@
       }
     }
 
-    function armStallReloadCheck() {
-      if (stallReloadArmed) return;
-      stallReloadArmed = true;
-      setTimeout(() => {
-        stallReloadArmed = false;
-        if (currentPcState !== 'connected') return;
-        const sincePlaying = Date.now() - lastVideoPlayingTs;
-        if (lastVideoPlayingTs === 0 || sincePlaying > STALL_RELOAD_MS) {
-          sendLog('stalled without playing for ' + sincePlaying + 'ms — reloading page');
-          location.reload();
+    // A MediaStream can freeze without firing waiting/stalled. Watch the
+    // compositor rather than treating a single playing event as progress.
+    function watchFrames(ws, pc) {
+      let last = performance.now(), steadySince = null, count = 0;
+      let callback, stopped = false;
+      function presented() {
+        if (stopped) return;
+        const now = performance.now();
+        if (steadySince === null || now - last >= 3000) steadySince = now;
+        if (now - steadySince >= 10000) recoveryUsed = false;
+        last = now;
+        if (++count === 1) {
+          sendLog(`first frame presented ${video.videoWidth}x${video.videoHeight}`);
+          if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'video-playing' }));
         }
-      }, STALL_RELOAD_MS);
-    }
-
-    function clearConnectedNoVideoTimer() {
-      if (!connectedNoVideoTimer) return;
-      clearTimeout(connectedNoVideoTimer);
-      connectedNoVideoTimer = null;
-    }
-
-    function armConnectedNoVideoRecovery() {
-      clearConnectedNoVideoTimer();
-      connectedNoVideoTimer = setTimeout(() => {
-        if (currentPcState !== 'connected') return;
-        const sincePlaying = lastVideoPlayingTs === 0
-          ? Number.POSITIVE_INFINITY
-          : Date.now() - lastVideoPlayingTs;
-        if (lastVideoPlayingTs === 0 || sincePlaying > CONNECTED_NO_VIDEO_RENEGOTIATE_MS) {
-          sendLog('connected but video not playing (' + sincePlaying + 'ms) — forcing renegotiation');
-          try { _ws && _ws.close(); } catch (_) {}
+        callback = video.requestVideoFrameCallback(presented);
+      }
+      callback = video.requestVideoFrameCallback(presented);
+      const timer = setInterval(() => {
+        if (stopped || ws.readyState !== WebSocket.OPEN) return;
+        if (pc.connectionState !== 'connected') {
+          last = performance.now();
+          steadySince = null;
+          return;
         }
-      }, CONNECTED_NO_VIDEO_RENEGOTIATE_MS);
+        if (recoveryUsed || performance.now() - last < (count ? 3000 : 8000)) return;
+        recoveryUsed = true;
+        sendLog(`display frozen after ${count} frames; reconnecting display only`);
+        ws.close();
+      }, 500);
+      return () => {
+        stopped = true;
+        clearInterval(timer);
+        video.cancelVideoFrameCallback(callback);
+      };
     }
 
     function websocketUrl(path) {
@@ -105,21 +103,12 @@
 
     // Register video element event listeners ONCE at module level so they don't
     // accumulate across start() retries (the video element is persistent DOM).
-    // video-playing is sent to the server so it can stop sending PLIs.
     for (const evt of ['loadedmetadata', 'canplay', 'playing', 'waiting', 'stalled', 'error', 'emptied']) {
       video.addEventListener(evt, () => {
         const extra = evt === 'error' && video.error
           ? ' code=' + video.error.code + ' msg=' + video.error.message
           : (evt === 'loadedmetadata' ? ' ' + video.videoWidth + 'x' + video.videoHeight : '');
         sendLog('video event: ' + evt + extra);
-        if (evt === 'playing') {
-          lastVideoPlayingTs = Date.now();
-          clearConnectedNoVideoTimer();
-          try { _ws && _ws.send(JSON.stringify({ type: 'video-playing' })); } catch (_) {}
-        } else if (evt === 'waiting' || evt === 'stalled' || evt === 'emptied') {
-          armStallReloadCheck();
-          armConnectedNoVideoRecovery();
-        }
       });
     }
 
@@ -147,6 +136,7 @@
       });
 
       let pc = null;
+      let stopWatching = () => {};
 
       // Queue remote ICE candidates that arrive before or during setRemoteDescription.
       // addIceCandidate requires the remote description to be set first.
@@ -159,6 +149,7 @@
           sendLog('← ws message type=' + msg.type);
 
           if (msg.type === 'no-pilot') {
+            recoveryUsed = false;
             // Server has no pilot yet — ws.onclose will trigger a retry.
             sendLog('no-pilot received — will retry on close');
             status.textContent = 'Waiting for pilot…';
@@ -185,14 +176,14 @@
               sendLog('ontrack kind=' + e.track.kind + ' id=' + e.track.id +
                 ' readyState=' + e.track.readyState + ' muted=' + e.track.muted);
               if (e.track.kind === 'video') {
+                stopWatching();
                 video.srcObject = new MediaStream([e.track]);
+                stopWatching = watchFrames(ws, pc);
                 sendLog('video.srcObject set — calling play()');
                 video.play()
                   .then(() => sendLog('video.play() resolved'))
                   .catch(err => sendLog('video.play() rejected: ' + err));
                 status.textContent = 'Connected';
-                armStallReloadCheck();
-                armConnectedNoVideoRecovery();
               } else if (e.track.kind === 'audio') {
                 audio.srcObject = new MediaStream([e.track]);
                 audio.muted = false;
@@ -235,15 +226,12 @@
             };
 
             pc.onconnectionstatechange = () => {
-              currentPcState = pc.connectionState;
               sendLog('connectionState → ' + pc.connectionState);
               console.log('display state:', pc.connectionState);
               if (pc.connectionState === 'connected') {
                 if (status.textContent === 'Connecting…') {
                   status.textContent = 'Connected';
                 }
-                armStallReloadCheck();
-                armConnectedNoVideoRecovery();
               }
               if (pc.connectionState === 'disconnected') {
                 status.textContent = 'Connection interrupted…';
@@ -299,7 +287,7 @@
 
       ws.onclose = (e) => {
         sendLog('WebSocket closed code=' + e.code + ' reason=' + (e.reason || 'none'));
-        clearConnectedNoVideoTimer();
+        stopWatching();
         _ws = null;
         if (pc) { pc.close(); pc = null; }
         video.srcObject = null;

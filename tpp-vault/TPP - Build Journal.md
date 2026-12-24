@@ -148,4 +148,7 @@ TPP-03 · Owner saw the buttons on omen but not iPhone. Likely cause: the robot 
 ## 2026-12-24 · Square controls and pointer park
 Owner verified the pointer parks correctly. Camera, Pointer and Drive now use transparent square pads with independent axis limits. All 12 corner cases passed, plus the previous pilot tests. Verified served CSS and JS on the Pi; no restart or physical motion test. Drive remains simulated.
 
+## 2026-12-24 · Pi display recovery
+TPP-05 atop `e51d73c`. The Pi reported playing while owner saw a frozen image. `pilot/display.html` now confirms actual presentation before ending keyframe requests and reconnects only the display after 3 s without frames (8 s at startup). One retry until 10 s of steady video or no pilot. `tests/display-frames.test.mjs` failed before the change; 11 Node checks passed after. Verified served bytes and restarted kiosk only (backup `~/tppv4/before-display.hyNqpMMW/display.html`). Live bench: 480×640, stall after 652 frames at 12:02:20, first 640×480 frame at 12:02:22 after one keyframe request. Recovery, not prevention; repeated rotations still need owner confirmation.
+
 For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.
