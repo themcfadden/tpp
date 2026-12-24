@@ -139,4 +139,7 @@ TPP-05 · Owner found the freeze happens when rotating the iPhone. While stuck, 
 ## 2026-12-24 · Rotation fix accepted
 TPP-05 · Owner: "it is working very well. I consider it done."
 
+## 2026-12-24 · Mute buttons
+TPP-03 · Two buttons under STOP. "Mute mic" disables the pilot's microphone track, so silence is sent; "Mute robot" mutes playback in the pilot browser (the robot keeps sending). Choices survive reconnects, not a page reload. `pilot/js/audio.js` with a test; six Node tests pass; no overlap at four screen sizes. Copied to the Pi without restart. Audible effect not verified: the owner was connected.
+
 For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.

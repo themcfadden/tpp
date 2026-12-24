@@ -100,6 +100,27 @@ body {
   cursor: pointer;
 }
 
+#muteButtons {
+  position: fixed;
+  top: 210px;
+  right: 12px;
+  width: 180px;
+  display: flex;
+  gap: 8px;
+  z-index: 12;
+}
+#muteButtons button {
+  flex: 1;
+  min-height: 44px;
+  background: #fff;
+  color: #142035;
+  border: 2px solid #142035;
+  border-radius: 10px;
+  font: bold 13px system-ui;
+  cursor: pointer;
+}
+#muteButtons button[aria-pressed="true"] { background: #824100; color: #fff; border-color: #fff; }
+
 #drivePad {
   right: 40px;
   bottom: 32px;
@@ -160,6 +181,8 @@ body {
 @media (max-height: 560px) {
   #localVideo { width: 132px; height: 80px; }
   #stopButton { width: 132px; top: 102px; padding: 10px 0; }
+  #muteButtons { width: 132px; top: 154px; gap: 4px; }
+  #muteButtons button { font-size: 12px; min-height: 40px; }
   #cameraPad { bottom: 32px; right: 20px; }
   #drivePad { right: auto; left: 20px; }
   #pointerPad { left: 50%; transform: translateX(-50%); }

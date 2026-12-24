@@ -2,6 +2,7 @@
 
 import { channels, respond }        from './protocol.js';
 import { setStatus, handleRobotStatus, startDisplayHealthPolling } from './ui.js';
+import { applyMutes, setMicStream } from './audio.js';
 
 function websocketUrl(path) {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -93,7 +94,7 @@ function start(attempt = 0) {
         videoTrackCount++;
       } else if (event.track.kind === 'audio') {
         robotAudio.srcObject = new MediaStream([event.track]);
-        robotAudio.muted = false; // must NOT be muted — this is the robot's microphone
+        applyMutes(); // unmuted unless the pilot chose "Mute robot"
         robotAudio.play().catch(e => console.warn('audio autoplay blocked:', e));
       }
     };
@@ -112,6 +113,7 @@ function start(attempt = 0) {
         localStream.getTracks().forEach(track => track.stop());
         return;
       }
+      setMicStream(localStream);
       document.getElementById('localVideo').srcObject = localStream;
       localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
     } catch (err) {
