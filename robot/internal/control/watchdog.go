@@ -37,6 +37,7 @@ type driveLease struct {
 	aimLogged                    map[string]uint64 // epoch+1 of the last logged aim
 	deadline                     time.Time
 	timer                        *time.Timer
+	pointerTimer                 *time.Timer
 	done                         chan struct{}
 }
 
@@ -50,6 +51,10 @@ func (l *driveLease) reset() {
 	if l.timer != nil {
 		l.timer.Stop()
 		l.timer = nil
+	}
+	if l.pointerTimer != nil {
+		l.pointerTimer.Stop()
+		l.pointerTimer = nil
 	}
 }
 

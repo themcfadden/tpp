@@ -74,7 +74,7 @@ func TestPilotBrowserWatchdog(t *testing.T) {
     for(const id of ['cameraPad','pointerPad']){
      const p=document.getElementById(id),r=p.getBoundingClientRect();p.setPointerCapture=()=>{};
      p.dispatchEvent(new PointerEvent('pointerdown',{clientX:r.left+r.width*.65,clientY:r.top+r.height*.55}));
-     p.dispatchEvent(new PointerEvent('pointerup'));
+     setTimeout(()=>p.dispatchEvent(new PointerEvent('pointerup')),120);
     }
    }
    if(c.type==='drive' && c.y===0 && ++neutral===5)
@@ -128,7 +128,8 @@ func TestPilotBrowserWatchdog(t *testing.T) {
 		seen[<-servos.writes] = true
 	}
 	for i := range 4 {
-		if !seen[i] || !seen[10+i] {
+		// Camera channels are released on stop; pointer channels park instead.
+		if !seen[i] || seen[10+i] != (i < 2) {
 			t.Fatal("missing movement or stop", seen)
 		}
 	}

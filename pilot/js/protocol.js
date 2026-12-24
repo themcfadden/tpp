@@ -27,11 +27,13 @@ export function respond(dc, data) {
   tick = b.tick;
   if (dc.bufferedAmount || document.hidden || !document.hasFocus()) return;
   sendOn(dc, {type:'drive', tick, epoch, x, y});
-  // One aim message per target per tick, so the last position is never lost.
+  // At most one aim message per target per tick.
   for (const [target, pose] of Object.entries(aim)) {
     if (channels.servo?.readyState !== 'open' || channels.servo.bufferedAmount) break;
-    sendOn(channels.servo, {type:`${target}_aim`, tick, epoch, ...pose});
-    delete aim[target];
+    const {hold, ...angles} = pose;
+    sendOn(channels.servo, {type:`${target}_aim`, tick, epoch, ...angles});
+    // A held aim is repeated every tick; the robot parks the pointer without it.
+    if (!hold) delete aim[target];
   }
 }
 
@@ -49,7 +51,11 @@ export function sendStop() {
   sendOn(channels.laser, {type:'stop'});
 }
 
-export function sendAim(target, pan, tilt) {
+export function releaseAim(target) {
+  delete aim[target];
+}
+
+export function sendAim(target, pan, tilt, hold = false) {
   if (owner !== channels.drive || !owner) return;
-  aim[target] = {pan, tilt};
+  aim[target] = {pan, tilt, hold};
 }

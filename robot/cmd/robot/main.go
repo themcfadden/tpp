@@ -60,7 +60,7 @@ func main() {
 						log.Fatal(e)
 					}
 				}
-				log.Print("bench: four axes off, awaiting pilot; no switch or drive")
+				log.Print("bench: servos off, no switch or drive")
 			} else if err := initializeOutputs(maestroCtrl, cfg); err != nil {
 				maestroCtrl.Close()
 				log.Fatalf("maestro: pointer off request failed: %v", err)
@@ -91,6 +91,12 @@ func main() {
 
 	// Command dispatcher: routes data channel messages to hardware
 	dispatcher := control.New(cfg, maestroCtrl, motorCtrl)
+	if cfg.Axes != nil {
+		if err := dispatcher.ParkPointer(); err != nil {
+			log.Fatalf("pointer park: %v", err)
+		}
+		log.Print("bench: pointer parked, centred and down")
+	}
 
 	// Media: camera + microphone capture
 	mediaCtrl, err := media.New(cfg)

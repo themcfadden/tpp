@@ -2,7 +2,7 @@
 // All input is routed through protocol.js — never touches the DOM directly
 // except to move knobs.
 
-import { sendDrive, sendStop, sendAim } from './protocol.js';
+import { sendDrive, sendStop, sendAim, releaseAim } from './protocol.js';
 
 const cameraKnob = document.getElementById('cameraKnob');
 
@@ -91,12 +91,23 @@ attachPad('cameraPad', 'cameraKnob',
   }
 );
 
-// Pointer pad: aims the pointer servos the same way; no switch output.
+// Pointer pad: aims only while held. On release the knob returns to bottom
+// centre and the robot parks the pointer there. No switch output.
 attachPad('pointerPad', 'pointerKnob',
-  (x, y) => sendAim('pointer', Math.round(-x * 90), Math.round(y * 45)),
-  () => {},
-  { resetOnRelease: false }
+  (x, y) => sendAim('pointer', Math.round(-x * 90), Math.round(y * 45), true),
+  () => releaseAim('pointer'),
+  { resetX: 0, resetY: 1 }
 );
+
+// The camera label is a button that centres the camera.
+const centerButton = document.getElementById('cameraCenter');
+centerButton?.addEventListener?.('pointerdown', e => e.stopPropagation()); // not a joystick drag
+centerButton?.addEventListener?.('click', () => {
+  updateCameraPose(0, 0);
+  setCameraKnob(0, 0);
+});
+// Space is the STOP key; it must not also press a focused button.
+centerButton?.addEventListener?.('keyup', e => { if (e.code === 'Space') e.preventDefault(); });
 
 // ── Keyboard (WASD / Arrow keys) ─────────────────────────────────────────────
 

@@ -54,3 +54,14 @@ test('aim sends the latest pose once per tick and STOP discards it',()=>{
   protocol.sendAim('camera',1,1);protocol.sendStop();beat(23,5);
   assert.equal(aims.length,2);
 });
+
+test('a held pointer aim repeats each tick and stops on release',()=>{
+  const aims=[];channels.servo=channel(aims);
+  beat(30,6);
+  protocol.sendAim('pointer',5,5,true);
+  beat(31,6);beat(32,6);
+  assert.equal(aims.length,2);
+  assert.deepEqual(aims[1],{type:'pointer_aim',tick:32,epoch:6,pan:5,tilt:5});
+  protocol.releaseAim('pointer');beat(33,6);
+  assert.equal(aims.length,2);
+});

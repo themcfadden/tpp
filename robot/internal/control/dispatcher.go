@@ -119,41 +119,7 @@ func (s *Session) HandleServoChannel(dc *webrtc.DataChannel) {
 			return
 		}
 		if d.cfg.Axes != nil {
-			var pose struct{ Pan, Tilt *float64 }
-			if json.Unmarshal(msg.Data, &pose) != nil || pose.Pan == nil || pose.Tilt == nil {
-				return
-			}
-			role := "camera"
-			last := &l.servoTick
-			switch c.Type {
-			case "camera_aim":
-			case "pointer_aim":
-				role = "pointer"
-				last = &l.pointerTick
-			default:
-				return
-			}
-			if !l.fresh(c.heartbeat, *last, now) || math.Abs(c.Pan) > 90 || math.Abs(c.Tilt) > 45 {
-				return
-			}
-			*last = c.Tick
-			pan, tilt := d.cfg.Axes[role+"_pan"], d.cfg.Axes[role+"_tilt"]
-			err := d.maestro.SetTarget(uint8(pan.Channel), pan.Pulse(c.Pan/90))
-			if err == nil {
-				err = d.maestro.SetTarget(uint8(tilt.Channel), tilt.Pulse(c.Tilt/45))
-			}
-			if err == nil && l.aimLogged[role] != l.Epoch+1 {
-				if l.aimLogged == nil {
-					l.aimLogged = map[string]uint64{}
-				}
-				l.aimLogged[role] = l.Epoch + 1
-				log.Printf("aim: %s ch%d=%.0fus ch%d=%.0fus", role, pan.Channel, pan.Pulse(c.Pan/90), tilt.Channel, tilt.Pulse(c.Tilt/45))
-			}
-			if err != nil {
-				log.Printf("aim failed: %v", err)
-				d.shutdown = true
-				_ = d.revokeLocked()
-			}
+			d.aimLocked(l, c.Type, c.heartbeat, msg.Data, now)
 			return
 		}
 		if !l.fresh(c.heartbeat, l.servoTick, now) {
@@ -187,6 +153,85 @@ func (s *Session) HandleServoChannel(dc *webrtc.DataChannel) {
 			log.Printf("control: maestro tilt: %v", err)
 		}
 	})
+}
+
+// aimLocked moves one pair of bench servos. The camera holds where it was put.
+// The pointer is only away from park while aim messages keep arriving.
+func (d *Dispatcher) aimLocked(l *driveLease, kind string, beat heartbeat, data []byte, now time.Time) {
+	var pose struct{ Pan, Tilt *float64 }
+	if json.Unmarshal(data, &pose) != nil || pose.Pan == nil || pose.Tilt == nil ||
+		math.Abs(*pose.Pan) > 90 || math.Abs(*pose.Tilt) > 45 {
+		return
+	}
+	role, last := "camera", &l.servoTick
+	switch kind {
+	case "camera_aim":
+	case "pointer_aim":
+		role, last = "pointer", &l.pointerTick
+	default:
+		return
+	}
+	if !l.fresh(beat, *last, now) {
+		return
+	}
+	*last = beat.Tick
+	pan, tilt := d.cfg.Axes[role+"_pan"], d.cfg.Axes[role+"_tilt"]
+	panUS, tiltUS := pan.Pulse(*pose.Pan/90), tilt.Pulse(*pose.Tilt/45)
+	err := d.maestro.SetTarget(uint8(pan.Channel), panUS)
+	if err == nil {
+		err = d.maestro.SetTarget(uint8(tilt.Channel), tiltUS)
+	}
+	if err != nil {
+		log.Printf("aim failed: %v", err)
+		d.shutdown = true
+		_ = d.revokeLocked()
+		return
+	}
+	if l.aimLogged[role] != l.Epoch+1 {
+		if l.aimLogged == nil {
+			l.aimLogged = map[string]uint64{}
+		}
+		l.aimLogged[role] = l.Epoch + 1
+		log.Printf("aim: %s ch%d=%.0fus ch%d=%.0fus", role, pan.Channel, panUS, tilt.Channel, tiltUS)
+	}
+	if role != "pointer" {
+		return
+	}
+	if l.pointerTimer != nil {
+		l.pointerTimer.Stop()
+	}
+	tick, epoch := beat.Tick, l.Epoch
+	l.pointerTimer = time.AfterFunc(timeout, func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if d.drive == l && l.Epoch == epoch && l.pointerTick == tick {
+			if err := d.parkPointerLocked(); err != nil {
+				log.Printf("pointer park failed: %v", err)
+				d.shutdown = true
+				_ = d.revokeLocked()
+			}
+		}
+	})
+}
+
+// parkPointerLocked aims the pointer centred and fully down, and leaves the
+// servos powered so it stays there. There is no pointer light output yet.
+func (d *Dispatcher) parkPointerLocked() error {
+	if d.cfg.Axes == nil {
+		return nil
+	}
+	pan, tilt := d.cfg.Axes["pointer_pan"], d.cfg.Axes["pointer_tilt"]
+	return errors.Join(
+		d.maestro.SetTarget(uint8(pan.Channel), pan.Pulse(0)),
+		d.maestro.SetTarget(uint8(tilt.Channel), tilt.Pulse(1)), // +1 is joystick down
+	)
+}
+
+// ParkPointer is used at startup, before any pilot has connected.
+func (d *Dispatcher) ParkPointer() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.parkPointerLocked()
 }
 
 // The reliable channel is stop-only until the physical interlock is verified.
@@ -230,9 +275,11 @@ func (d *Dispatcher) stopLocked() error {
 	motorErr := d.motors.Stop(context.Background())
 	var laserErr error
 	if d.cfg.Axes != nil {
-		for ch := range 4 {
-			laserErr = errors.Join(laserErr, d.maestro.Off(uint8(ch)))
+		// Camera servos are released; the pointer is driven to its park position.
+		for _, role := range []string{"camera_pan", "camera_tilt"} {
+			laserErr = errors.Join(laserErr, d.maestro.Off(uint8(d.cfg.Axes[role].Channel)))
 		}
+		laserErr = errors.Join(laserErr, d.parkPointerLocked())
 	} else {
 		laserErr = d.maestro.SetLaser(uint8(d.cfg.MaestroLaserChannel), false)
 	}

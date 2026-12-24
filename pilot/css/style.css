@@ -171,6 +171,21 @@ body {
   pointer-events: none;
 }
 
+button.pad-label {
+  bottom: -31px;
+  height: 28px;
+  background: #fff;
+  color: #142035;
+  border: 2px solid #142035;
+  border-radius: 14px;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  pointer-events: auto;
+}
+button.pad-label:active { background: #005bbb; color: #fff; }
+
 .laser-off { color: #344257; }
 .laser-on  { color: #ac1616; }
 #pointerPad {
