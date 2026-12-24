@@ -54,6 +54,7 @@ function start(attempt = 0) {
 
   async function negotiate() {
     pc = new RTCPeerConnection(iceConfig);
+    reportVideo(pc);
     // ── Data channels (created before offer so they appear in the SDP) ────────
     channels.drive  = pc.createDataChannel('drive',  { ordered: false, maxRetransmits: 0 });
     channels.servo  = pc.createDataChannel('servo',  { ordered: false, maxRetransmits: 0 });
@@ -177,6 +178,42 @@ function start(attempt = 0) {
       }
     };
   }
+}
+
+// Report received video to the robot's log: the first 20 s of a session, then
+// only while no new frames are arriving.
+function reportVideo(pc) {
+  const logs = channels, start = Date.now();
+  let last = 0, rotated = 0;
+  // iOS Safari can stop drawing a WebRTC video after the phone is rotated,
+  // although frames keep arriving. Reattaching the stream restarts it.
+  const onRotate = () => {
+    rotated = 3; // also report the next few samples
+    setTimeout(() => {
+      const video = document.getElementById('robotVideo');
+      if (!video?.srcObject) return;
+      video.srcObject = video.srcObject;
+      video.play().catch(e => console.warn('[webrtc] replay after rotation:', e));
+    }, 500);
+  };
+  globalThis.addEventListener?.('orientationchange', onRotate);
+  const timer = setInterval(async () => {
+    if (pc.connectionState === 'closed') {
+      clearInterval(timer);
+      globalThis.removeEventListener?.('orientationchange', onRotate);
+      return;
+    }
+    const stats = await pc.getStats?.();
+    let v;
+    stats?.forEach(s => { if (s.type === 'inbound-rtp' && s.kind === 'video') v = s; });
+    const decoded = v?.framesDecoded ?? 0, stalled = decoded === last;
+    last = decoded;
+    if ((Date.now() - start > 20000 && !stalled && !rotated) || logs.logs?.readyState !== 'open') return;
+    const video = document.getElementById('robotVideo');
+    logs.logs.send(`t=${Math.round((Date.now() - start) / 1000)} packets=${v?.packetsReceived ?? 0} lost=${v?.packetsLost ?? 0} ` +
+      `frames=${v?.framesReceived ?? 0} decoded=${decoded} key=${v?.keyFramesDecoded ?? 0} pli=${v?.pliCount ?? 0} ` +
+      `rotated=${rotated ? (rotated--, 1) : 0} paused=${video?.paused} size=${video?.videoWidth}x${video?.videoHeight} ice=${pc.iceConnectionState}`);
+  }, 2000);
 }
 
 function waitForIceGathering(pc) {

@@ -387,6 +387,14 @@ func (m *Manager) runSession(conn *websocket.Conn) error {
 		case "status":
 			controls.SetStatusChannel(dc)
 		case "logs":
+			reports := 0
+			dc.OnMessage(func(msg webrtc.DataChannelMessage) {
+				// Bounded browser diagnostics, quoted so they cannot forge log lines.
+				if reports < 60 && len(msg.Data) <= 300 {
+					reports++
+					log.Printf("pilot video: %q", msg.Data)
+				}
+			})
 			dc.OnOpen(func() {
 				m.debugf("pilot", "logs channel open")
 				log.SetOutput(io.MultiWriter(os.Stderr, &dcWriter{dc: dc}))

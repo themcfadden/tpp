@@ -5,10 +5,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"os/exec"
 	"strconv"
 	"syscall"
+	"time"
 )
 
 // hardwareArgs reads MJPEG from the webcam and encodes it with the Raspberry Pi
@@ -44,15 +46,34 @@ func startEncoder(name string, args func(port int) []string, out io.Writer, onEx
 		return nil, fmt.Errorf("media: start encoder: %w", err)
 	}
 	done := make(chan struct{})
+	start := time.Now()
+	read := make(chan struct{})
 	go func() {
+		// Counts tell a silent encoder apart from a network or browser fault.
+		var packets, frames, failed int
+		defer func() {
+			log.Printf("media: encoder ran %.1fs: %d frames, %d packets, %d write errors",
+				time.Since(start).Seconds(), frames, packets, failed)
+			close(read)
+		}()
 		buf := make([]byte, 1600)
 		for {
 			n, err := conn.Read(buf)
 			if err != nil {
 				return
 			}
-			if isRTP(buf[:n]) {
-				_, _ = out.Write(buf[:n]) // fails harmlessly while the peer is closing
+			if !isRTP(buf[:n]) {
+				continue
+			}
+			if packets == 0 {
+				log.Printf("media: first video packet after %d ms", time.Since(start).Milliseconds())
+			}
+			packets++
+			if buf[1]&0x80 != 0 { // marker: last packet of a frame
+				frames++
+			}
+			if _, err := out.Write(buf[:n]); err != nil { // expected while the peer is closing
+				failed++
 			}
 		}
 	}()
@@ -67,6 +88,7 @@ func startEncoder(name string, args func(port int) []string, out io.Writer, onEx
 	return func() {
 		cancel()
 		<-done
+		<-read
 	}, nil
 }
 

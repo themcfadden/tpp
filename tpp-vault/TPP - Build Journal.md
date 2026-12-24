@@ -133,4 +133,7 @@ TPP-07 · Owner rebooted with the hardware-video build: "that time it went smoot
 ## 2026-12-24 · iPhone video failed once after switching from omen
 TPP-05 · Owner closed the omen driver and connected by iPhone: video absent, then frozen; an iPhone refresh fixed it. The failed session (11:23:02-11:23:20) connected normally, controls worked and the robot logged no encoder or camera error; omen had disconnected 21 s earlier. Cause unknown: nothing records whether video packets left the robot or reached the phone. Next: add that diagnostic and reproduce.
 
+## 2026-12-24 · iPhone video freezes on rotation
+TPP-05 · Owner found the freeze happens when rotating the iPhone. While stuck, the phone had sent no stall report, so frames appeared to keep arriving: likely Safari stopped drawing them (not proven). `pilot/js/webrtc.js` now reattaches the video on `orientationchange`. Owner: "it seem more robust now"; reports show frames advancing across rotations. Video logging kept (`pilot video:` and encoder frame counts). A headless driver ran 16 connections without failure.
+
 For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.
