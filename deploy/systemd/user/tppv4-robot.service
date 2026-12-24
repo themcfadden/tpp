@@ -1,6 +1,6 @@
 [Unit]
 Description=TPPV4 Robot Process
-After=network-online.target
+After=network-online.target pipewire.service pipewire-pulse.service wireplumber.service
 Wants=network-online.target
 # Keep retrying if the servo controller or camera is slow to appear at boot.
 StartLimitIntervalSec=0
@@ -8,7 +8,7 @@ StartLimitIntervalSec=0
 [Service]
 Type=simple
 WorkingDirectory=%h/tppv4
-Environment=MAESTRO_PORT=none MOTOR_DRIVER=noop
+Environment=MAESTRO_PORT=none MOTOR_DRIVER=noop TPP_REQUIRE_MEDIA=1
 EnvironmentFile=-%h/tppv4/robot.env
 ExecStart=%h/tppv4/tppv4-robot
 Restart=always

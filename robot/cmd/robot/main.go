@@ -100,6 +100,13 @@ func main() {
 		mediaCtrl = media.NewStub()
 	}
 
+	// The service sets this so systemd retries until the devices have appeared.
+	if os.Getenv("TPP_REQUIRE_MEDIA") == "1" {
+		if err := media.Ready(); err != nil {
+			log.Fatal(err)
+		}
+	}
+
 	// WebRTC peer manager
 	peerManager := webrtcpeer.New(cfg, dispatcher, mediaCtrl)
 

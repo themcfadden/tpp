@@ -109,4 +109,7 @@ TPP-07 · Services now run from `~/tppv4`; `make deploy` installs units, kiosk s
 - Added `deploy/udev/70-tpp-maestro.rules` (`ID_MM_DEVICE_IGNORE`). Owner approved a reboot: zero robot restarts, no probing, four channels off, HDMI audio default, one kiosk, Tailscale URL 200. Kiosk retried once before Wayland was ready.
 - Old `~/tpp-dev-*` folders are unused and can be deleted when the owner agrees.
 
+## 2026-12-24 · No driver connection after reboot
+TPP-07 · Owner could not connect. Every session failed with `GetUserMedia: failed to find the best driver`. `mediadevices` lists camera and microphone once at program start; after the ModemManager fix the robot started before they were ready (microphone suspected, not confirmed). A service restart fixed it. Added `robot/internal/media/devices.go`: with `TPP_REQUIRE_MEDIA=1` the robot exits until both exist and systemd retries; unit also starts after PipeWire. Deployed; owner's session dropped once and reconnected. **Not yet verified across a reboot.** With no camera or microphone the control page is now unavailable too.
+
 For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.
