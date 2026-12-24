@@ -21,7 +21,7 @@
   <div id="statusBar">
     <span id="connStatus" class="status disconnected">⬤ Disconnected</span>
     <span id="displayStatus" class="display-status unknown">Display: unknown</span>
-    <span id="laserStatus" class="laser-off">🔴 Laser OFF</span>
+    <span id="laserStatus" class="laser-off">Pointer light off</span>
   </div>
 
   <!-- Drive joystick zone (bottom-left) -->
@@ -36,11 +36,13 @@
     <span class="pad-label">CAMERA</span>
   </div>
 
-  <!-- Laser pan/tilt joystick zone (above camera) -->
-  <div id="laserPad" class="pad">
-    <div id="laserKnob" class="knob"></div>
-    <span class="pad-label">LASER</span>
+  <!-- Pointer pan/tilt joystick zone (bottom-left) -->
+  <div id="pointerPad" class="pad">
+    <div id="pointerKnob" class="knob"></div>
+    <span class="pad-label">POINTER</span>
   </div>
+
+  <button id="stopButton" type="button">STOP</button>
 
   <script type="module" src="js/protocol.js"></script>
   <script type="module" src="js/controls.js"></script>

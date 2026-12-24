@@ -57,12 +57,11 @@ type DebugEvent struct {
 	Event string    `json:"event"`
 }
 
-var upgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool { return true },
-}
+var upgrader = websocket.Upgrader{} // Require same-origin browser signaling.
 
 // Manager creates and manages WebRTC peer connections for incoming pilots.
 type Manager struct {
+	pilotSlot      sync.Mutex // held through teardown, before touching media or relay state
 	cfg            config.Config
 	dispatcher     *control.Dispatcher
 	mediaCtrl      *media.Controller
@@ -173,6 +172,11 @@ func (m *Manager) ForceDisplayReconnect(reason string) bool {
 
 // ServeHTTP handles the WebSocket upgrade and runs the full signaling + peer lifecycle.
 func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !m.pilotSlot.TryLock() {
+		http.Error(w, "pilot busy", http.StatusConflict)
+		return
+	}
+	defer m.pilotSlot.Unlock()
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		m.debugf("pilot", "ws upgrade failed: %v", err)
@@ -216,6 +220,11 @@ func (m *Manager) ServeDisplay(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Manager) runSession(conn *websocket.Conn) error {
+	controls := m.dispatcher.BeginSession()
+	if controls == nil {
+		return errors.New("controls unavailable")
+	}
+	defer controls.Close()
 	sessionID := time.Now().UnixNano()
 	m.debugf("pilot", "session start id=%d", sessionID)
 	// Mark this as the current pilot session and clear relays immediately.
@@ -255,6 +264,7 @@ func (m *Manager) runSession(conn *websocket.Conn) error {
 	m.pilotMu.Unlock()
 
 	defer func() {
+		controls.Close()
 		_ = peerConn.Close()
 		// Only tear down shared pilot state if this session is still the current one.
 		m.pilotMu.Lock()
@@ -284,10 +294,19 @@ func (m *Manager) runSession(conn *websocket.Conn) error {
 		m.debugf("pilot", "session close id=%d isCurrent=%v", sessionID, isCurrentPilot)
 	}()
 
+	// SDP and trickled ICE originate on different goroutines. Gorilla allows
+	// only one writer, including changes to its write deadline.
+	var writeMu sync.Mutex
 	send := func(msg sigMsg) {
-		data, _ := json.Marshal(msg)
-		if err := conn.WriteMessage(websocket.TextMessage, data); err != nil {
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		err := conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		if err == nil {
+			err = conn.WriteJSON(msg)
+		}
+		if err != nil {
 			log.Printf("webrtc: send signaling: %v", err)
+			_ = conn.Close()
 		}
 	}
 
@@ -350,7 +369,8 @@ func (m *Manager) runSession(conn *websocket.Conn) error {
 		m.debugf("pilot", "connection state -> %s", state)
 		if state == webrtc.PeerConnectionStateDisconnected ||
 			state == webrtc.PeerConnectionStateFailed {
-			_ = m.dispatcher.EmergencyStop()
+			controls.Close()
+			_ = conn.Close()
 		}
 	})
 
@@ -359,13 +379,13 @@ func (m *Manager) runSession(conn *websocket.Conn) error {
 		m.debugf("pilot", "data channel opened: %s", dc.Label())
 		switch dc.Label() {
 		case "drive":
-			m.dispatcher.HandleDriveChannel(dc)
+			controls.HandleDriveChannel(dc)
 		case "servo":
-			m.dispatcher.HandleServoChannel(dc)
+			controls.HandleServoChannel(dc)
 		case "laser":
-			m.dispatcher.HandleLaserChannel(dc)
+			controls.HandleLaserChannel(dc)
 		case "status":
-			m.dispatcher.SetStatusChannel(dc)
+			controls.SetStatusChannel(dc)
 		case "logs":
 			dc.OnOpen(func() {
 				m.debugf("pilot", "logs channel open")
@@ -383,6 +403,7 @@ func (m *Manager) runSession(conn *websocket.Conn) error {
 	var mediaReconnectOnce sync.Once
 	if err := m.mediaCtrl.AddTracksTo(peerConn, func() {
 		mediaReconnectOnce.Do(func() {
+			controls.Close()
 			log.Printf("webrtc: local media track ended; forcing pilot reconnect")
 			_ = conn.Close()
 			_ = peerConn.Close()

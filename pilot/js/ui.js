@@ -22,7 +22,7 @@ export function handleRobotStatus(msg) {
     const data = JSON.parse(msg);
     if (data.type === 'status') {
       const laserEl = document.getElementById('laserStatus');
-      laserEl.textContent = data.laser ? '🔴 Laser ON' : '🔴 Laser OFF';
+      laserEl.textContent = data.laser ? 'Check pointer' : 'Pointer light off';
       laserEl.className   = data.laser ? 'laser-on'   : 'laser-off';
     }
   } catch { /* ignore malformed messages */ }

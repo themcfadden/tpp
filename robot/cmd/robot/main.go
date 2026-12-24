@@ -39,14 +39,33 @@ func main() {
 	var maestroCtrl *maestro.Maestro
 	if cfg.MaestroPort != "" && cfg.MaestroPort != "none" {
 		maestroCtrl, err = maestro.New(cfg.MaestroPort)
+		if err != nil && cfg.Axes != nil {
+			log.Fatal(err)
+		}
 		if err != nil {
 			log.Printf("maestro: WARNING -- could not open %s: %v (servo/laser disabled)", cfg.MaestroPort, err)
 		} else {
 			defer maestroCtrl.Close()
-			_ = maestroCtrl.Center(uint8(cfg.MaestroPanChannel))
-			_ = maestroCtrl.Center(uint8(cfg.MaestroTiltChannel))
-			_ = maestroCtrl.SetLaser(uint8(cfg.MaestroLaserChannel), false)
-			log.Printf("maestro: connected on %s, servos centered", cfg.MaestroPort)
+			if cfg.Axes != nil {
+				for ch := range uint8(4) {
+					if err := maestroCtrl.Off(ch); err != nil {
+						log.Fatal(err)
+					}
+				}
+				for ch := range uint8(4) {
+					if pos, e := maestroCtrl.Position(ch); e != nil || pos != 0 {
+						log.Fatalf("bench ch%d not off: %v %v", ch, pos, e)
+					}
+					if e := maestroCtrl.SetSpeed(ch, 20); e != nil {
+						log.Fatal(e)
+					}
+				}
+				log.Print("bench: four axes off, awaiting pilot; no switch or drive")
+			} else if err := initializeOutputs(maestroCtrl, cfg); err != nil {
+				maestroCtrl.Close()
+				log.Fatalf("maestro: pointer off request failed: %v", err)
+			}
+			log.Printf("maestro: connected on %s; no servo centering requested", cfg.MaestroPort)
 		}
 	} else {
 		log.Printf("maestro: no port configured -- servo/laser disabled")
@@ -128,13 +147,16 @@ func main() {
 	mux.Handle("/", http.FileServer(http.Dir(pilotDir)))
 
 	addr := fmt.Sprintf(":%d", cfg.HTTPPort)
+	if cfg.Axes != nil {
+		addr = "127.0.0.1" + addr
+	}
 	server := &http.Server{Addr: addr, Handler: mux}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	go func() {
-		log.Printf("robot: listening on http://0.0.0.0%s", addr)
+		log.Printf("robot: listening on http://%s", addr)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("server: %v", err)
 		}
@@ -142,8 +164,16 @@ func main() {
 
 	<-ctx.Done()
 	log.Printf("robot: shutting down...")
-	_ = motorCtrl.Stop(context.Background())
+	if err := dispatcher.EmergencyStop(); err != nil {
+		log.Printf("shutdown stop: %v", err)
+	}
 	_ = server.Shutdown(context.Background())
+}
+
+func initializeOutputs(maestroCtrl interface {
+	SetLaser(uint8, bool) error
+}, cfg config.Config) error {
+	return maestroCtrl.SetLaser(uint8(cfg.MaestroLaserChannel), false)
 }
 
 func resolveConfigPath() string {

@@ -2,56 +2,24 @@
 // All input is routed through protocol.js — never touches the DOM directly
 // except to move knobs.
 
-import { sendDrive, sendStop, sendServo, sendLaser, sendLaserAim } from './protocol.js';
-
-// ── State ────────────────────────────────────────────────────────────────────
-let laserOn = false;
-let camPan = 0;
-let camTilt = 0;
-let laserPan = 0;
-let laserTilt = 45; // down position
-const TILT_DOWN_DEG = 45;
+import { sendDrive, sendStop, sendAim } from './protocol.js';
 
 const cameraKnob = document.getElementById('cameraKnob');
-const laserKnob = document.getElementById('laserKnob');
-const laserPad = document.getElementById('laserPad');
 
 function setCameraKnob(nx, ny) {
   cameraKnob.style.left = `${50 + nx * 35}%`;
   cameraKnob.style.top  = `${50 + ny * 35}%`;
 }
 
-function setLaserKnob(nx, ny) {
-  laserKnob.style.left = `${50 + nx * 35}%`;
-  laserKnob.style.top  = `${50 + ny * 35}%`;
-}
-
 function updateCameraPose(pan, tilt) {
-  camPan = Math.max(-90, Math.min(90, pan));
-  camTilt = Math.max(-45, Math.min(45, tilt));
-  sendServo(camPan, camTilt);
-}
-
-function pointLaserDown() {
-  updateLaserPose(0, TILT_DOWN_DEG);
-  setLaserKnob(0, 1);
-}
-
-function updateLaserPose(pan, tilt) {
-  laserPan = Math.max(-90, Math.min(90, pan));
-  laserTilt = Math.max(-45, Math.min(45, tilt));
-  sendLaserAim(laserPan, laserTilt);
-}
-
-function setLaserState(on) {
-  if (laserOn === on) return;
-  laserOn = on;
-  sendLaser(laserOn);
-  updateLaserUI();
+  const camPan = Math.max(-90, Math.min(90, pan));
+  const camTilt = Math.max(-45, Math.min(45, tilt));
+  sendAim('camera', camPan, camTilt);
 }
 
 // ── Joystick (custom pointer-events, zero dependencies) ──────────────────────
 
+const cancelPads = [];
 function attachPad(padId, knobId, onMove, onRelease, opts = {}) {
   const pad  = document.getElementById(padId);
   const knob = document.getElementById(knobId);
@@ -59,7 +27,7 @@ function attachPad(padId, knobId, onMove, onRelease, opts = {}) {
   const resetX = opts.resetX ?? 0;
   const resetY = opts.resetY ?? 0;
   const resetOnRelease = opts.resetOnRelease ?? true;
-  const onPress = opts.onPress ?? (() => {});
+
 
   function setKnobPosition(nx, ny) {
     knob.style.left = `${50 + nx * 35}%`;
@@ -84,7 +52,7 @@ function attachPad(padId, knobId, onMove, onRelease, opts = {}) {
   pad.addEventListener('pointerdown', e => {
     active = true;
     pad.setPointerCapture(e.pointerId); // keep tracking if finger slides off
-    onPress(e);
+
     handleMove(e.clientX, e.clientY);
   });
   pad.addEventListener('pointermove', e => { if (active) handleMove(e.clientX, e.clientY); });
@@ -97,6 +65,8 @@ function attachPad(padId, knobId, onMove, onRelease, opts = {}) {
     }
     onRelease();
   };
+  cancelPads.push(release);
+  pad.addEventListener('lostpointercapture', release);
   pad.addEventListener('pointerup',     release);
   pad.addEventListener('pointercancel', release);
 }
@@ -121,47 +91,24 @@ attachPad('cameraPad', 'cameraKnob',
   }
 );
 
-// Laser pad: move to aim; hold pad press to fire; release to stop and point down.
-attachPad('laserPad', 'laserKnob',
-  (x, y) => {
-    updateLaserPose(
-      Math.round(-x * 90),
-      Math.round(y * 45),
-    );
-  },
-  () => {
-    setLaserState(false);
-    pointLaserDown();
-  },
-  {
-    onPress: () => setLaserState(true),
-    resetX: 0,
-    resetY: 1,
-  }
+// Pointer pad: aims the pointer servos the same way; no switch output.
+attachPad('pointerPad', 'pointerKnob',
+  (x, y) => sendAim('pointer', Math.round(-x * 90), Math.round(y * 45)),
+  () => {},
+  { resetOnRelease: false }
 );
-
-function updateLaserUI() {
-  laserPad.classList.toggle('active', laserOn);
-  const el = document.getElementById('laserStatus');
-  el.textContent = laserOn ? '🔴 Laser ON' : '🔴 Laser OFF';
-  el.className   = laserOn ? 'laser-on'   : 'laser-off';
-}
 
 // ── Keyboard (WASD / Arrow keys) ─────────────────────────────────────────────
 
 const heldKeys = new Set();
 document.addEventListener('keydown', e => {
+  if (e.repeat) return;
   const nav = ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
   if (nav.includes(e.code)) { e.preventDefault(); heldKeys.add(e.code); }
-  if (e.code === 'KeyL')   { e.preventDefault(); setLaserState(true); }
-  if (e.code === 'Space')  { e.preventDefault(); sendStop(); }
+  if (e.code === 'Space')  { e.preventDefault(); releaseControls(); }
 });
 document.addEventListener('keyup', e => {
   heldKeys.delete(e.code);
-  if (e.code === 'KeyL') {
-    setLaserState(false);
-    pointLaserDown();
-  }
 });
 
 let lastKX = 0, lastKY = 0;
@@ -182,14 +129,33 @@ requestAnimationFrame(keyboardLoop);
 
 // ── Gamepad API ───────────────────────────────────────────────────────────────
 // Left stick (axes 0/1): drive. Right stick (axes 2/3): camera pan/tilt.
-// Left stick button (btn 10): laser on while held.
-// D-pad (buttons 12/13/14/15): laser pan/tilt aiming.
-
 const DEADZONE = 0.08;
 let gpLX = 0, gpLY = 0, gpRX = 0, gpRY = 0;
-let gpR3 = false;
+let polling = false;
+let waitForNeutral = true;
+
+// Best effort only: the robot must also expire input independently.
+function clearInputs() {
+  heldKeys.clear();
+  lastKX = lastKY = gpLX = gpLY = 0;
+  waitForNeutral = true;
+  for (const cancel of cancelPads) cancel();
+}
+function releaseControls() {
+  clearInputs();
+  sendStop();
+}
+window.addEventListener('tpp-reset', clearInputs);
+document.getElementById('stopButton').addEventListener('click', releaseControls);
+window.addEventListener('blur', releaseControls);
+window.addEventListener('pagehide', releaseControls);
+window.addEventListener('gamepaddisconnected', releaseControls);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) releaseControls();
+});
 
 function pollGamepad() {
+  if (document.hidden || !document.hasFocus()) return requestAnimationFrame(pollGamepad);
   const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
   for (const gp of gamepads) {
     if (!gp) continue;
@@ -199,6 +165,10 @@ function pollGamepad() {
     const rx = applyDeadzone(gp.axes[2]);
     const ry = applyDeadzone(gp.axes[3]);
 
+    if (waitForNeutral) {
+      if (lx || ly || rx || ry) break;
+      waitForNeutral = false;
+    }
     if (lx !== gpLX || ly !== gpLY) {
       gpLX = lx; gpLY = ly;
       if (lx === 0 && ly === 0) sendStop();
@@ -213,31 +183,14 @@ function pollGamepad() {
       setCameraKnob(rx, ry);
     }
 
-    const dpadX = (gp.buttons[15]?.pressed ? 1 : 0) - (gp.buttons[14]?.pressed ? 1 : 0);
-    const dpadY = (gp.buttons[13]?.pressed ? 1 : 0) - (gp.buttons[12]?.pressed ? 1 : 0);
-    if (dpadX !== 0 || dpadY !== 0) {
-      updateLaserPose(
-        Math.round(laserPan + (-dpadX * 3)),
-        Math.round(laserTilt + (dpadY * 2)),
-      );
-      setLaserKnob(laserPan / 90, laserTilt / 45);
-    }
-
-    const r3 = gp.buttons[10]?.pressed ?? false;
-    if (r3 !== gpR3) {
-      if (r3) {
-        setLaserState(true);
-      } else {
-        setLaserState(false);
-        pointLaserDown();
-      }
-      gpR3 = r3;
-    }
+    break; // only one gamepad may supply input
   }
   requestAnimationFrame(pollGamepad);
 }
 
 window.addEventListener('gamepadconnected', e => {
+  if (polling) return;
+  polling = true;
   console.log(`Gamepad connected: ${e.gamepad.id}`);
   requestAnimationFrame(pollGamepad);
 });
@@ -245,5 +198,3 @@ window.addEventListener('gamepadconnected', e => {
 function applyDeadzone(v) {
   return Math.abs(v) > DEADZONE ? v : 0;
 }
-
-pointLaserDown();

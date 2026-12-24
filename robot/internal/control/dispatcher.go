@@ -3,23 +3,24 @@ package control
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"math"
+	"sync"
+	"time"
 
 	"github.com/mattmc/tppv4/robot/config"
-	"github.com/mattmc/tppv4/robot/internal/hardware/maestro"
+
 	"github.com/mattmc/tppv4/robot/internal/hardware/motor"
 	"github.com/pion/webrtc/v4"
 )
 
 // cmd is the generic envelope for all pilot→robot data channel messages.
 type cmd struct {
+	heartbeat
 	Type string  `json:"type"`
-	X    float64 `json:"x"`
-	Y    float64 `json:"y"`
 	Pan  float64 `json:"pan"`
 	Tilt float64 `json:"tilt"`
-	On   bool    `json:"on"`
 }
 
 // statusMsg is sent back to the pilot on the reliable status channel.
@@ -28,75 +29,137 @@ type statusMsg struct {
 	Laser bool   `json:"laser"`
 }
 
+type outputs interface {
+	SetTarget(uint8, float64) error
+	SetServo(uint8, float64, float64, float64) error
+	SetLaser(uint8, bool) error
+	Off(uint8) error
+}
+
 // Dispatcher routes WebRTC data channel messages to hardware controllers.
 type Dispatcher struct {
+	mu       sync.Mutex
+	drive    *driveLease
+	shutdown bool
 	cfg      config.Config
-	maestro  *maestro.Maestro
+	maestro  outputs
 	motors   motor.MotorController
 	statusDC *webrtc.DataChannel
 
 	// current servo state (degrees)
 	panDeg  float64
 	tiltDeg float64
-	laserPanDeg float64
-	laserTiltDeg float64
 	laserOn bool
 }
 
 // New creates a Dispatcher. statusDC may be nil during initial setup (set later via SetStatusChannel).
-func New(cfg config.Config, m *maestro.Maestro, mc motor.MotorController) *Dispatcher {
+func New(cfg config.Config, m outputs, mc motor.MotorController) *Dispatcher {
 	return &Dispatcher{
 		cfg:     cfg,
 		maestro: m,
 		motors:  mc,
-		laserTiltDeg: 45,
+	}
+}
+
+// A session owns one set of callbacks. Revocation and hardware writes share
+// a lock so a callback queued by an old peer cannot drive a new session.
+type Session struct {
+	d     *Dispatcher
+	lease *driveLease
+}
+
+func (d *Dispatcher) BeginSession() *Session {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.shutdown || d.drive != nil {
+		return nil
+	}
+	d.drive = &driveLease{done: make(chan struct{})}
+	return &Session{d, d.drive}
+}
+
+func (s *Session) Close() {
+	d := s.d
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.drive == s.lease {
+		if err := d.revokeLocked(); err != nil {
+			log.Printf("control: session stop: %v", err)
+		}
 	}
 }
 
 // SetStatusChannel registers the reliable data channel used to send state back to the pilot.
-func (d *Dispatcher) SetStatusChannel(dc *webrtc.DataChannel) {
-	d.statusDC = dc
-}
-
-// HandleDriveChannel wires an unreliable data channel to drive commands.
-func (d *Dispatcher) HandleDriveChannel(dc *webrtc.DataChannel) {
-	dc.OnOpen(func() {
-		log.Printf("control: drive channel open")
-	})
-	dc.OnMessage(func(msg webrtc.DataChannelMessage) {
-		var c cmd
-		if err := json.Unmarshal(msg.Data, &c); err != nil {
-			log.Printf("control: bad drive message: %v", err)
-			return
-		}
-		ctx := context.Background()
-		switch c.Type {
-		case "drive":
-			left, right := motor.DifferentialDrive(c.X, c.Y)
-			log.Printf("control: drive x=%.2f y=%.2f → L=%.2f R=%.2f", c.X, c.Y, left, right)
-			if err := d.motors.SetSpeed(ctx, left, right); err != nil {
-				log.Printf("control: motor SetSpeed: %v", err)
-			}
-		case "stop":
-			log.Printf("control: stop")
-			if err := d.motors.Stop(ctx); err != nil {
-				log.Printf("control: motor Stop: %v", err)
-			}
-		}
-	})
+func (s *Session) SetStatusChannel(dc *webrtc.DataChannel) {
+	d := s.d
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.drive == s.lease {
+		d.statusDC = dc
+	}
 }
 
 // HandleServoChannel wires an unreliable data channel to servo commands.
-func (d *Dispatcher) HandleServoChannel(dc *webrtc.DataChannel) {
+func (s *Session) HandleServoChannel(dc *webrtc.DataChannel) {
+	d := s.d
 	dc.OnOpen(func() {
 		log.Printf("control: servo channel open")
 	})
 	dc.OnMessage(func(msg webrtc.DataChannelMessage) {
+		d.mu.Lock()
+		defer d.mu.Unlock()
 		var c cmd
 		if err := json.Unmarshal(msg.Data, &c); err != nil {
 			log.Printf("control: bad servo message: %v", err)
 			return
 		}
+		l := s.lease
+		now := time.Now()
+		if d.drive != l || !now.Before(l.deadline) {
+			return
+		}
+		if d.cfg.Axes != nil {
+			var pose struct{ Pan, Tilt *float64 }
+			if json.Unmarshal(msg.Data, &pose) != nil || pose.Pan == nil || pose.Tilt == nil {
+				return
+			}
+			role := "camera"
+			last := &l.servoTick
+			switch c.Type {
+			case "camera_aim":
+			case "pointer_aim":
+				role = "pointer"
+				last = &l.pointerTick
+			default:
+				return
+			}
+			if !l.fresh(c.heartbeat, *last, now) || math.Abs(c.Pan) > 90 || math.Abs(c.Tilt) > 45 {
+				return
+			}
+			*last = c.Tick
+			pan, tilt := d.cfg.Axes[role+"_pan"], d.cfg.Axes[role+"_tilt"]
+			err := d.maestro.SetTarget(uint8(pan.Channel), pan.Pulse(c.Pan/90))
+			if err == nil {
+				err = d.maestro.SetTarget(uint8(tilt.Channel), tilt.Pulse(c.Tilt/45))
+			}
+			if err == nil && l.aimLogged[role] != l.Epoch+1 {
+				if l.aimLogged == nil {
+					l.aimLogged = map[string]uint64{}
+				}
+				l.aimLogged[role] = l.Epoch + 1
+				log.Printf("aim: %s ch%d=%.0fus ch%d=%.0fus", role, pan.Channel, pan.Pulse(c.Pan/90), tilt.Channel, tilt.Pulse(c.Tilt/45))
+			}
+			if err != nil {
+				log.Printf("aim failed: %v", err)
+				d.shutdown = true
+				_ = d.revokeLocked()
+			}
+			return
+		}
+		if !l.fresh(c.heartbeat, l.servoTick, now) {
+			return
+		}
+		l.servoTick = c.Tick
 		switch c.Type {
 		case "servo":
 			d.panDeg = clampAngle(c.Pan, -90, 90)
@@ -126,43 +189,68 @@ func (d *Dispatcher) HandleServoChannel(dc *webrtc.DataChannel) {
 	})
 }
 
-// HandleLaserChannel wires a reliable data channel to laser commands.
-func (d *Dispatcher) HandleLaserChannel(dc *webrtc.DataChannel) {
+// The reliable channel is stop-only until the physical interlock is verified.
+// Never accept laser-on or aiming from old clients, including buffered packets.
+func (s *Session) HandleLaserChannel(dc *webrtc.DataChannel) {
+	d := s.d
 	dc.OnMessage(func(msg webrtc.DataChannelMessage) {
 		var c cmd
-		if err := json.Unmarshal(msg.Data, &c); err != nil {
-			log.Printf("control: bad laser message: %v", err)
+		if json.Unmarshal(msg.Data, &c) != nil {
 			return
 		}
-		switch c.Type {
-		case "laser_aim":
-			d.laserPanDeg = clampAngle(c.Pan, -90, 90)
-			d.laserTiltDeg = clampAngle(c.Tilt, -45, 45)
-			if err := d.maestro.SetServo(
-				uint8(d.cfg.MaestroLaserPanChannel), d.laserPanDeg,
-				d.cfg.PanMinUS, d.cfg.PanMaxUS,
-			); err != nil {
-				log.Printf("control: maestro laser pan: %v", err)
-			}
-			if err := d.maestro.SetServo(
-				uint8(d.cfg.MaestroLaserTiltChannel), d.laserTiltDeg,
-				d.cfg.TiltMinUS, d.cfg.TiltMaxUS,
-			); err != nil {
-				log.Printf("control: maestro laser tilt: %v", err)
-			}
-		case "laser":
-			d.laserOn = c.On
-			if err := d.maestro.SetLaser(uint8(d.cfg.MaestroLaserChannel), d.laserOn); err != nil {
-				log.Printf("control: maestro laser: %v", err)
-			}
-			d.sendStatus()
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if d.drive == s.lease && c.Type == "stop" {
+			d.halt()
 		}
 	})
 }
 
-// EmergencyStop immediately halts the drive motors. Called on connection loss.
+// EmergencyStop permanently inhibits new sessions during process shutdown.
 func (d *Dispatcher) EmergencyStop() error {
-	return d.motors.Stop(context.Background())
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.shutdown = true
+	return d.revokeLocked()
+}
+
+func (d *Dispatcher) revokeLocked() error {
+	if d.drive != nil {
+		close(d.drive.done)
+		d.drive.reset()
+		d.drive = nil
+	}
+	d.statusDC = nil
+	return d.stopLocked()
+}
+func (d *Dispatcher) stopLocked() error {
+	if d.drive != nil {
+		d.drive.reset()
+	}
+	motorErr := d.motors.Stop(context.Background())
+	var laserErr error
+	if d.cfg.Axes != nil {
+		for ch := range 4 {
+			laserErr = errors.Join(laserErr, d.maestro.Off(uint8(ch)))
+		}
+	} else {
+		laserErr = d.maestro.SetLaser(uint8(d.cfg.MaestroLaserChannel), false)
+	}
+	if laserErr == nil {
+		d.laserOn = false
+		d.sendStatus()
+	}
+	if err := errors.Join(motorErr, laserErr); err != nil {
+		// Do not accept another command after a failed stop. Recovery requires
+		// inspection and restart; a software request cannot prove a physical stop.
+		d.shutdown = true
+		if d.drive != nil {
+			close(d.drive.done)
+			d.drive = nil
+		}
+		return err
+	}
+	return nil
 }
 
 func (d *Dispatcher) sendStatus() {

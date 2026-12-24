@@ -10,13 +10,20 @@ tags: [tpp]
 - Use this dedicated Obsidian vault to plan, track and record TPP across agents. Keep a short entry point in the source repository. Version the vault alongside the code in the existing TPP Git repository, not as a separate repository.
 - Target and camera: see [[TPP - Project Overview]].
 
-## Proposed, not decided
+## Implementation direction · 2026-12-24
+Owner authorized starting implementation using the review recommendations. Begin with inventory and simulated safety work. Owner approved backup, development deployments and service restarts with motion and laser disabled. No live actuation, public exposure or paid hosting authorized.
+- Owner confirms Mini Maestro 12 with four servos now powered by a bench supply, and USB webcam with built-in microphone. Prioritize working software on the bench; defer final hardware design. Owner confirms the four servos occupy channels 0–3, not which function is on each. Owner confirms loose SG90 servos on a 5 V supply for the bench, no pointer attached; final servos will differ. Identify channels with the calibrator, one servo at a time. Use the Pi display’s built-in speakers via HDMI, not the analog jack.
+- Owner owns `devicesmith.com`. `tpp.devicesmith.com` is a candidate only; no DNS changes authorized.
+- Require standard browser access without pilot-side software or VPN. Low utilization; minimize recurring costs. Cloudflare Tunnel + Access for login and signaling with direct WebRTC and managed TURN fallback is a proposal, not a provider commitment.
 - Retain Go/Pion and the browser UI. Benchmark the current pipeline before choosing H.264 passthrough, hardware encoding or a different display path.
 - Use expiring drive commands, exclusive pilot ownership and a fail-safe shutdown path. Validate timing on the actual robot before adopting thresholds.
 
 ## Open questions
-- What webcam modes are available on the Pi, and what motor controller and independent stop mechanism are fitted?
-- Must pilots connect from an ordinary browser without installing VPN software? Who may pilot the robot?
+- What motor controller and independent stop mechanism are fitted? Confirm servo wiring and supply before powered tests.
+- Who may pilot the robot?
 - What video latency, audio quality and stopping behavior count as acceptable?
 
 Record decisions here with date, owner, rationale and affected [[TPP - Roadmap and Backlog]] IDs. Retain superseded decisions as history.
+
+## 2026-12-24 · Live bench servos
+Owner authorized live movement of all bench servos from the pilot page. Applies to loose bench servos only, not an assembled robot, drive motors or internet exposure.

@@ -1,43 +1,55 @@
-// protocol.js — Data channel message constructors and the send helper.
-// All other modules import from here so the protocol stays in one place.
-
-export const channels = {}; // populated by webrtc.js: { drive, servo, laser, status }
-
-/** Send a drive command. x=turn (-1..1), y=forward (-1..1). */
-export function sendDrive(x, y) {
-  sendOn(channels.drive, { type: 'drive', x, y });
-}
-
-/** Send an explicit stop. */
-export function sendStop() {
-  sendOn(channels.drive, { type: 'stop' });
-}
-
-/** Send an absolute camera servo position (degrees). */
-export function sendServo(pan, tilt) {
-  sendOn(channels.servo, { type: 'servo', pan, tilt });
-}
-
-/** Send a camera servo delta (right-stick incremental). */
-export function sendServoDelta(pan, tilt) {
-  sendOn(channels.servo, { type: 'servo_delta', pan, tilt });
-}
-
-/** Send a laser toggle command (reliable channel). */
-export function sendLaser(on) {
-  sendOn(channels.laser, { type: 'laser', on });
-}
-
-/** Send an absolute laser gimbal position (degrees). */
-export function sendLaserAim(pan, tilt) {
-  sendOn(channels.laser, { type: 'laser_aim', pan, tilt });
-}
+// The Pi issues 20 challenges/s. Never queue a stream of old positions.
+export const channels = {};
+let owner, tick = 0, epoch = -1;
+let x = 0, y = 0;
+const aim = {}; // latest unsent pose per target
 
 function sendOn(dc, payload) {
-  if (!dc || dc.readyState !== 'open') {
-    console.warn('[protocol] channel not open, dropping:', payload);
-    return;
+  if (dc?.readyState !== 'open') return;
+  try { dc.send(JSON.stringify(payload)); }
+  catch (err) { console.warn('[control] send failed:', err); }
+}
+
+export function respond(dc, data) {
+  if (dc !== channels.drive || dc.readyState !== 'open') return;
+  let b;
+  try { b = JSON.parse(data); } catch { return; }
+  if (!Number.isSafeInteger(b?.tick) || b.tick < 1 ||
+      !Number.isSafeInteger(b.epoch) || b.epoch < 0) return;
+  if (owner === dc && (b.tick <= tick || b.epoch < epoch)) return;
+  if (owner !== dc || b.epoch !== epoch) {
+    owner = dc;
+    epoch = b.epoch;
+    x = y = 0;
+    delete aim.camera; delete aim.pointer;
+    window.dispatchEvent(new Event('tpp-reset'));
   }
-  // console.log('[protocol] →', JSON.stringify(payload));
-  dc.send(JSON.stringify(payload));
+  tick = b.tick;
+  if (dc.bufferedAmount || document.hidden || !document.hasFocus()) return;
+  sendOn(dc, {type:'drive', tick, epoch, x, y});
+  // One aim message per target per tick, so the last position is never lost.
+  for (const [target, pose] of Object.entries(aim)) {
+    if (channels.servo?.readyState !== 'open' || channels.servo.bufferedAmount) break;
+    sendOn(channels.servo, {type:`${target}_aim`, tick, epoch, ...pose});
+    delete aim[target];
+  }
+}
+
+export function sendDrive(turn, forward) {
+  if (owner !== channels.drive || !owner) return;
+  x = turn;
+  y = forward;
+}
+
+export function sendStop() {
+  x = y = 0;
+  delete aim.camera; delete aim.pointer;
+  sendOn(channels.drive, {type:'stop'});
+  // Reserved reliable channel. Laser activation is deliberately unsupported.
+  sendOn(channels.laser, {type:'stop'});
+}
+
+export function sendAim(target, pan, tilt) {
+  if (owner !== channels.drive || !owner) return;
+  aim[target] = {pan, tilt};
 }

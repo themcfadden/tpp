@@ -44,20 +44,25 @@ body {
   gap: 16px;
   align-items: center;
   z-index: 10;
-  background: rgba(0,0,0,0.5);
+  background: #fff;
+  color: #142035;
+  border: 2px solid #142035;
+  font-weight: 650;
+  flex-wrap: wrap;
+  max-width: calc(100vw - 216px);
   padding: 6px 12px;
   border-radius: 8px;
   font-size: 0.85rem;
 }
-.status.connected    { color: #4ade80; }
-.status.disconnected { color: #f87171; }
-.status.connecting   { color: #facc15; }
+.status.connected    { color: #006443; }
+.status.disconnected { color: #ac1616; }
+.status.connecting   { color: #824100; }
 
-.display-status { color: #cbd5e1; }
-.display-status.ok { color: #34d399; }
-.display-status.waiting { color: #facc15; }
-.display-status.down { color: #fb7185; }
-.display-status.unknown { color: #cbd5e1; }
+.display-status { color: #344257; }
+.display-status.ok { color: #006443; }
+.display-status.waiting { color: #824100; }
+.display-status.down { color: #ac1616; }
+.display-status.unknown { color: #344257; }
 
 /* ── Joystick pads ── */
 .pad {
@@ -65,8 +70,10 @@ body {
   width: 140px;
   height: 140px;
   border-radius: 50%;
-  background: rgba(255,255,255,0.10);
-  border: 2px solid rgba(255,255,255,0.20);
+  background: transparent;
+  color: #142035;
+  border: 3px solid currentColor;
+  box-shadow: 0 0 0 2px white, 0 3px 10px #0005;
   z-index: 10;
   display: flex;
   align-items: center;
@@ -78,19 +85,24 @@ body {
   bottom: 204px;
 }
 
-#laserPad {
-  right: 40px;
-  bottom: 376px;
+#stopButton {
+  position: fixed;
+  top: 144px;
+  right: 12px;
+  width: 180px;
+  z-index: 12;
+  background: #b91c1c;
+  color: white;
+  border: 2px solid white;
+  border-radius: 12px;
+  font: bold 18px system-ui;
+  padding: 16px 26px;
+  cursor: pointer;
 }
 
 #drivePad {
   right: 40px;
   bottom: 32px;
-}
-
-#laserPad.active {
-  border-color: rgba(239, 68, 68, 0.9);
-  box-shadow: 0 0 18px rgba(239, 68, 68, 0.45);
 }
 
 .knob {
@@ -101,20 +113,67 @@ body {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: rgba(255,255,255,0.7);
+  background: #142035;
+  box-shadow: 0 0 0 2px #fff;
   pointer-events: none;
   transition: background 0.1s;
 }
-.pad:active .knob { background: rgba(255,255,255,0.95); }
+.pad:active { cursor: grabbing; }
+.pad:active .knob { background: #005bbb; }
+.pad::before, .pad::after {
+  content: '';
+  position: absolute;
+  width: 82%;
+  height: 2px;
+  background: white;
+  box-shadow: 0 0 0 1px #142035;
+  pointer-events: none;
+}
+.pad::after { transform: rotate(90deg); }
+.knob { z-index: 1; }
+#stopButton { box-shadow: 0 0 0 2px #610909, 0 3px 10px #0005; }
+#stopButton:active { background: #800e0e; }
 
 .pad-label {
   position: absolute;
-  bottom: -22px;
-  font-size: 0.7rem;
+  bottom: -27px;
+  font: 800 12px/18px system-ui, sans-serif;
+  color: white;
+  background: transparent;
+  text-shadow: 0 1px 3px black, 0 0 4px black;
+  -webkit-text-stroke: 2px #142035;
+  paint-order: stroke fill;
+  border-radius: 6px;
+  padding: 0 9px;
+  white-space: nowrap;
   letter-spacing: 0.12em;
-  opacity: 0.6;
   pointer-events: none;
 }
 
-.laser-off { opacity: 0.5; }
-.laser-on  { color: #f87171; }
+.laser-off { color: #344257; }
+.laser-on  { color: #ac1616; }
+#pointerPad {
+  left: 40px;
+  bottom: 32px;
+}
+/* Short windows: arrange the three controls in one row. */
+@media (max-height: 560px) {
+  #localVideo { width: 132px; height: 80px; }
+  #stopButton { width: 132px; top: 102px; padding: 10px 0; }
+  #cameraPad { bottom: 32px; right: 20px; }
+  #drivePad { right: auto; left: 20px; }
+  #pointerPad { left: 50%; transform: translateX(-50%); }
+  .pad { width: min(140px, 27vw); height: min(140px, 27vw); }
+}
+@media (max-height: 340px) {
+  .pad { width: 106px; height: 106px; }
+  .knob { width: 32px; height: 32px; }
+}
+@media (max-width: 640px) {
+  #statusBar { gap: 3px; flex-direction: column; align-items: flex-start; font-size: 12px; padding: 6px; }
+}
+@media (max-height: 294px) {
+  .pad { width: 78px; height: 78px; }
+  #cameraPad { right: 164px; }
+  #pointerPad { left: calc(50% - 72px); }
+}

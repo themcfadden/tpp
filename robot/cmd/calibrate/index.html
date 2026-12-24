@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TPP servo calibration</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 system-ui,sans-serif;background:#f3f5f8;color:#142035}
+header{position:sticky;top:0;z-index:2;display:flex;gap:16px;align-items:center;justify-content:space-between;padding:12px 20px;background:#fff;border-bottom:2px solid #142035}
+h1{font-size:20px;margin:0}#status{font-weight:650}#status.bad{color:#ac1616}
+main{max-width:900px;margin:0 auto;padding:16px 20px;display:grid;gap:14px}
+section{background:#fff;border:2px solid #c3ccd8;border-radius:10px;padding:14px 16px}
+section.live{border-color:#005bbb}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+h2{font-size:17px;margin:0;min-width:96px}
+button,select{font:inherit;padding:8px 12px;border:2px solid #142035;border-radius:8px;background:#fff;color:inherit;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+input[type=range]{flex:1;min-width:200px}
+output{font-weight:700;min-width:76px;text-align:right}
+#stop{background:#b91c1c;color:#fff;border-color:#610909;font-weight:800;padding:12px 28px}
+#save{background:#005bbb;color:#fff;border-color:#003a78}
+</style></head><body>
+<header><h1>Servo calibration</h1><span id="status" role="status">Connecting</span><button id="stop">STOP (Space)</button></header>
+<main>
+<div>One servo is powered at a time. Powering on moves it straight to its center. It switches off if this page loses focus or connection.
+<label class="row"><input type="checkbox" id="wide"> Allow 600&ndash;2400 &micro;s (default is 1000&ndash;2000). Back off if a servo buzzes or stops moving.</label></div>
+<div id="cards" style="display:grid;gap:14px"></div>
+<div class="row"><button id="save">Save calibration</button><span id="saved"></span></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const roles={'':'Unassigned',camera_pan:'Camera pan',camera_tilt:'Camera tilt',pointer_pan:'Pointer pan',pointer_tilt:'Pointer tilt'};
+let epoch=0,active=-1,servos=[],want=1500,busy=false,dirty=false;
+const cards=[];
+async function call(name,body){
+  const res=await fetch('/api/'+name,{method:body?'POST':'GET',cache:'no-store',signal:AbortSignal.timeout(2000),
+    headers:body?{'X-TPP-Bench':'1','Content-Type':'application/json'}:{},body:body&&JSON.stringify(body)});
+  const s=await res.json();
+  if(s.epoch>=epoch){epoch=s.epoch;active=s.active;}
+  if(s.fault)say(s.fault,true);
+  if(!res.ok)throw Error(s.error);
+  return s;
+}
+function say(t,bad=false){$('status').textContent=t;$('status').className=bad?'bad':'';}
+function draw(){
+  cards.forEach((c,i)=>{
+    const s=servos[i],on=active===i;
+    c.box.classList.toggle('live',on);
+    c.power.textContent=on?'Power off':'Power on';
+    for(const b of c.live)b.disabled=!on;
+    c.range.min=$('wide').checked?600:1000;c.range.max=$('wide').checked?2400:2000;
+    c.range.value=on?want:s.center_us;c.out.textContent=c.range.value+' \u00b5s';
+    c.role.value=s.role;c.rev.checked=s.reversed;
+    c.info.textContent=`min ${s.min_us} / center ${s.center_us} / max ${s.max_us}`;
+  });
+}
+async function stop(text='All servos off'){
+  active=-1;epoch++;draw();   // ignore replies already in flight
+  try{await call('off',{});say(text);}catch(e){say('STOP not confirmed. Switch off servo power. '+e.message,true);}
+  draw();
+}
+async function power(i){
+  if(active===i)return stop();
+  try{
+    await call('power',{channel:i,epoch});want=servos[i].center_us;say('Channel '+i+' powered');
+  }catch(e){say(e.message,true);try{await call('state');}catch{}}
+  draw();
+}
+function set(v){const lo=$('wide').checked?600:1000,hi=$('wide').checked?2400:2000;want=Math.max(lo,Math.min(hi,v));draw();}
+// Each move is also the keep-alive. Only one request is in flight at a time.
+setInterval(async()=>{
+  if(active<0||busy)return;
+  busy=true;const ch=active,e=epoch;
+  try{await call('move',{channel:ch,epoch:e,us:want,wide:$('wide').checked});}
+  catch(err){if(epoch===e||active===ch){active=-1;say('Servo off: '+err.message,true);call('state').catch(()=>{});draw();}}
+  finally{busy=false;}
+},100);
+function el(tag,text,parent){const e=document.createElement(tag);if(text)e.textContent=text;parent.append(e);return e;}
+function build(){
+  servos.forEach((s,i)=>{
+    const c={live:[]},edit=fn=>()=>{fn(servos[i]);dirty=true;$('saved').textContent='Unsaved changes';draw();};
+    c.box=el('section','',$('cards'));
+    const a=el('div','',c.box);a.className='row';el('h2','Channel '+i,a);
+    c.power=el('button','Power on',a);c.power.onclick=()=>power(i);
+    c.role=el('select','',a);c.role.ariaLabel='Role for channel '+i;
+    for(const[k,v]of Object.entries(roles)){el('option',v,c.role).value=k;}
+    c.role.onchange=()=>edit(s=>s.role=c.role.value)();
+    const l=el('label','',a);c.rev=el('input','',l);c.rev.type='checkbox';l.append(' Reversed');
+    c.rev.onchange=()=>edit(s=>s.reversed=c.rev.checked)();
+    const b=el('div','',c.box);b.className='row';
+    const step=(t,d)=>{const x=el('button',t,b);x.onclick=()=>set(want+d);c.live.push(x);};
+    step('-50',-50);step('-5',-5);
+    c.range=el('input','',b);c.range.type='range';c.range.step=5;c.range.ariaLabel='Pulse for channel '+i;c.range.oninput=()=>set(+c.range.value);c.live.push(c.range);
+    step('+5',5);step('+50',50);c.out=el('output','',b);
+    const d=el('div','',c.box);d.className='row';
+    for(const[t,k]of[['Set min','min_us'],['Set center','center_us'],['Set max','max_us']]){const x=el('button',t,d);x.onclick=edit(s=>s[k]=want);c.live.push(x);}
+    c.info=el('span','',d);cards.push(c);
+  });
+}
+$('stop').onclick=()=>stop();
+$('wide').onchange=()=>set(want);
+$('save').onclick=async()=>{try{await call('save',{servos});dirty=false;$('saved').textContent='Saved on the Pi';}catch(e){$('saved').textContent='Not saved: '+e.message;}};
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();stop();}},true);
+addEventListener('keyup',e=>{if(e.code==='Space')e.preventDefault();},true);
+addEventListener('blur',()=>{if(active>=0)stop('Servo off: page lost focus');});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&active>=0)stop('Servo off: page hidden');});
+addEventListener('beforeunload',e=>{if(dirty)e.preventDefault();});
+call('state').then(s=>{servos=s.servos;build();draw();if(!s.fault)say(s.active<0?'All servos off':'Channel '+s.active+' in use by another page');}).catch(e=>say('No connection: '+e.message,true));
+</script></body></html>

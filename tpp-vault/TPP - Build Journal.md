@@ -14,4 +14,86 @@ tags: [tpp]
 - Prepared `AGENTS.md` and `tpp-vault/` for tracking together on `tppv4`. Vault-local ignore rules keep Obsidian settings, trash and the starter tutorial local. See [[TPP - Decisions and Questions]].
 - Expanded [[TPP - Roadmap and Backlog]] into 24 distinct tasks with acceptance checks. Updated [[TPP - Handoff and Work Queue]]. Verified note links and unique checklist IDs. No application changes, runtime checks or deployments.
 
+## 2026-12-24 · First safety changes (TPP-01/02/03)
+- Owner connected the Raspberry Pi. Read-only display health reported waiting-for-pilot. SSH public-key authentication was rejected. No pilot session, capture, install or deployment on the robot.
+- Host baseline `f6bd842`: verified Go 1.26.3 archive and installed under `MattMcFadden/System/toolchains/tpp`. Original race suite passed. New regression tests failed before fixes: laser state survived emergency stop, signaling close missed stop, second pilot admitted, browser blur missed stop.
+- Working tree: `robot/internal/control/dispatcher.go` serializes commands and attempts both stops; `robot/internal/webrtc/peer.go` adds exclusive pilot admission and teardown stop; `pilot/js/controls.js` releases inputs. Added adjacent Go tests and `tests/pilot-safety.test.mjs`.
+- Host `go build ./...`, `go vet ./...`, `go test -race -count=3 ./...` in robot and Node focus-loss test passed. Loopback sockets and fake devices only. No proof of physical shutdown. A half-open socket can still occupy the slot. Remaining: drive and laser expiry, stale callbacks, shutdown, signaling writer, real browser tests and Pi baseline.
+
+## 2026-12-24 · TPP-01 Pi deployment
+- SSH working. Pi 4 B rev 1.4, Debian 13 arm64, Go 1.26.3, libvpx 1.15.0, ALSA 1.2.14. Idle sample 34.5 °C, throttled 0x0. Webcam 048e:0880, /dev/video0, USB audio capture. Advertised 720p MJPEG 30 fps or YUYV 10 fps; no direct H.264. Pi /dev/video11 advertises H.264. No live call benchmark.
+- Mini Maestro 12 detected. Root config maps camera 2/3, laser aim 0/1, switch 4; nested config maps 0/1, 3/4, 2 respectively. Neither proves wiring. Keep disconnected from servo power until ratings and startup behavior verified. Proposed wiring: USB logic, separate rated VSRV supply, VSRV=VIN open. [Pololu guide pp. 13,16](https://www.pololu.com/docs/pdf/0J40/maestro.pdf).
+- Verified backup `/home/mattmc/tpp-backup-l0tHjiGf`. Original ~/tppv4 untouched. Built working tree based on f6bd842 in `/home/mattmc/tpp-dev-RiFuLg5r`. Native control, WebRTC and Maestro tests passed. Systemd user drop-in `tppv4-robot.service.d/90-development.conf` selects this directory; regular make deploy still targets old tree. Verified running executable, MAESTRO_PORT=none and MOTOR_DRIVER=noop, served JS and waiting-for-pilot. Both services active. Removing drop-in would restore old hardware access; never roll back powered.
+
+## 2026-12-24 · Bench readiness
+- Owner reports servo supply connected; final hardware deferred. See [[TPP - Decisions and Questions]]. Both Pi services active, MAESTRO_PORT=none and MOTOR_DRIVER=noop verified. Temporary loopback SSH forward returned waiting-for-pilot, then closed. No media session or actuation.
+- Pi race runtime aborted before tests (39-bit VMA vs 48 required); use host race checks and native Pi ordinary tests. Next: two-way bench call with actuator power disconnected.
+
+## 2026-12-24 · Pilot preflight
+Omen detects USB CAMERA 32e6:9221 as default video and mono audio input. Loopback-only forward on port 18080 returned waiting-for-pilot. Pi still has Maestro disabled and no-op drive. No capture or call verified yet.
+
+## 2026-12-24 · TPP-01c first LAN call
+Owner confirms video both ways, Pi → omen audio and acceptable perceived lag, but not omen → Pi sound. Pi reports both tracks playing. Chrome capture active on omen. Pi Chromium routed to analog headphone jack, unmuted. Output monitor peak 5636 (signed 16-bit; non-silent, no audio saved). HDMI-A-2 connected and reports audio capability but no HDMI playback sink active. Confirm speaker wiring before routing; no changes made.
+
+Pi V4L2 MJPEG 640×480 configured 30 fps (not measured delivery). Ten-second sample: 51.5% total busy, robot 125.0% of one core and 85.4 MiB PSS, kiosk 51.7% of one core and 169.6 MiB PSS. 49.6 °C, throttled 0x0. No browser stats or measured end-to-end latency yet.
+
+## 2026-12-24 · HDMI audio routing
+Owner confirmed display speakers. HDMI-A-2 active, vc4hdmi1. Raw Pro Audio failed on IEC958_SUBFRAME_LE; restored off profile. Created live PipeWire adapter `tpp_hdmi` using `hdmi:vc4hdmi1`, selected default at 45%, restored Chromium stream to 100%. Both links active; ALSA running stereo 48 kHz; nonzero monitor peak. No call restart. Await audibility confirmation before persisting adapter. No boot verification.
+
+## 2026-12-24 · Two-way bench audio confirmed
+Owner confirmed audible audio in both directions. Installed `deploy/pipewire/90-tpp-hdmi.conf` under `~/.config/pipewire/pipewire.conf.d/` on Pi. Compared bytes, verified `pw-config` merged the adapter and WirePlumber saved tpp_hdmi as default. Live stereo links active at 45%. No restart during call; reboot and reconnect remain unverified.
+
+## 2026-12-24 · TPP-03c refresh failure
+First refresh lost the call. Pi log shows normal WebSocket close 1001, no subsequent accepted pilot; tunnel and process healthy. Busy-slot rejection is plausible but not logged. Reproduced failure to retry a rejected WebSocket and a close during camera setup in tests/pilot-refresh.test.mjs and tests/pilot-startup.test.mjs. Updated pilot/js/webrtc.js with bounded retries and cleanup. All three Node tests passed. Backed up old JS as webrtc-before-refresh.FgK3UHWQ in active Pi development directory; deployed only JS and compared served bytes via tunnel. No restart. Await real refresh trial.
+
+## 2026-12-24 · TPP-03c refresh retest passed
+Owner confirmed refresh recovery. Pi logs show three successive session closures followed by new connections and kiosk video-playing confirmations. Latest health: connected, both media elements playing. This verifies refresh, not every recovery case.
+
+## 2026-12-24 · TPP-03c browser restart passed
+Owner confirmed successful recovery after browser restart. Pi health independently showed an active, connected session with both audio and video playing. No service restart or deployment required. Network loss and device removal are separate, untested cases.
+
+## 2026-12-24 · Safety checkpoint and roadmap reconciliation
+Paused TPP-02 at the owner's request to update the backlog. On omen, uncommitted changes atop `f6bd842` in `robot/internal/control/{dispatcher.go,watchdog.go,watchdog_test.go}` only for this watchdog increment. Local Pion loopback with fake motor exercised 50 ms challenges, neutral before movement, reliable stop, laser-on rejection and loss of input with the channel still open. `TestLostStop` passed. No physical timing measured. Browser heartbeat replies not implemented; this version is not deployed.
+
+Recheck: `go build ./...` and `go vet ./...` passed. `go test -race -count=1 -v ./...` failed in `TestShutdownRevokesLateCommands`: a revoked callback produced drive after emergency stop. This is a behavioral failure, not a reported data race. Emergency stop, second pilot rejection and signaling-close tests passed. All three `node --test tests/*.test.mjs` tests passed. Do not enable hardware. See [[TPP - Roadmap and Backlog]].
+
+## 2026-12-24 · Watchdog and pilot deployment
+- Working tree atop `f6bd842`, not committed. Changed `robot/internal/control/`, `robot/internal/webrtc/`, `robot/cmd/robot/main.go`, `pilot/` and `tests/pilot-safety.test.mjs`. The Pi issues 20 challenges/s; each drive reply expires 300 ms after issue, not receipt. Duplicate, reordered and stale replies cannot renew control. Shutdown revokes ownership, stop failure inhibits new sessions, and rearming requires neutral before new input. STOP and Space send on both channels. Laser commands are locked out, not physically verified.
+- `TestShutdownRevokesLateCommands` now passes. Fake time tested the 299/300 ms boundary. Isolated headless Chromium with production JS, Pion, no camera/mic and simulated motor dropped replies for 450 ms while W stayed held. Drive stopped and did not restart when traffic resumed. This exposed concurrent signaling writes in `peer.go`; serialized SDP/ICE writes and bounded them to five seconds.
+- Omen: build, vet, `TPP_BROWSER_TEST=1 go test -race -count=3 ./...` and all four Node tests passed. Pi: native build, vet and ordinary tests passed. The optional Chromium test ran on omen only. Host results are not measured wheel stopping times.
+- Pi: active `/home/mattmc/tpp-dev-DbN6DS8x` with matched browser assets. Verified previous disabled deployment `/home/mattmc/tpp-dev-RiFuLg5r` and saved its user service override in `/home/mattmc/tpp-dev-DbN6DS8x/previous.conf`. Verified new effective unit, running binary, MAESTRO_PORT=none, MOTOR_DRIVER=noop, no serial device open, both services active, matching HTTP assets and loopback protocol bytes. No hardware actuation or live call performed. Do not remove the override to roll back; use the saved disabled configuration.
+
+## 2026-12-24 · Pilot visibility and audio feedback
+Owner reports media working with more echo. Updated only `pilot/css/style.css`: white pads, labels and status, dark knobs and red STOP directly below the top-right preview. Checked five Chromium layouts and four Node tests. Backed up previous CSS and verified deployed bytes through the tunnel. No service restart or audio changes.
+
+## 2026-12-24 · Pointer visibility
+Updated `pilot/index.html`, `pilot/css/style.css` and `pilot/js/ui.js` atop dirty `f6bd842`: transparent pads and labels, visible disabled Pointer, renamed status text. Legacy wire names unchanged. Checked 12 Chromium window sizes, four Node tests and served bytes via tunnel. Backup `before-pointer.gTG9iACN` in active development directory. No service restart or hardware changes. Confirm channel assignments before considering actuation.
+
+## 2026-12-24 · Startup safeguards
+TPP-03d · Local changes atop `f6bd842` in `robot/config/{config,maestro_test}.go` and `robot/cmd/robot/{main,startup_test}.go`. Reproduced two unsolicited center requests using a recorder. Removed them. A configured port now requires `maestro_mapping_verified: true`, explicit unique Mini 12 assignments and valid camera limits. Do not set this flag until physically verified. An enabled controller still requests pointer off; software cannot confirm physical state or prevent board power-up motion. Old port configurations without verification fail startup unless overridden to `none`.
+
+Omen build, vet, three race runs including Chromium and four Node tests passed. Live Pi call left alone; not deployed. Next: identify wires, servo models, voltage and whether a switch exists. Keep outputs inhibited.
+
+## 2026-12-24 · Servo calibrator
+TPP-03d · Owner: loose SG90 servos, 5 V bench supply, no pointer attached. Added `robot/cmd/calibrate/` and `Off`, `SetSpeed`, `Position` in `robot/internal/hardware/maestro/maestro.go`, uncommitted atop `f6bd842`.
+- Separate loopback-only program; the robot service still has Maestro disabled. Channels 0-3 only, one powered at a time, 1000-2000 us by default and 600-2400 us by choice. All off at start, on exit, on focus loss and 500 ms after the last browser message. STOP invalidates commands in flight. Failed writes latch a fault.
+- Omen: race tests including Chromium with a fake controller (move, Space stop, dropped connection) and four Node tests passed. Pi: native build and tests passed.
+- Read-only Maestro query on the Pi: replies over USB, channels 0-4 output 0. No servo has been moved yet.
+- Running on the Pi as transient user unit `tpp-calibrate` from `/home/mattmc/tpp-calibrate-ixqROuT7`, port 8090, saving to `~/servo-calibration.json`. Omen forward: http://127.0.0.1:18090. Does not restart after reboot. Stop with `systemctl --user stop tpp-calibrate`.
+- Limits: a hard kill, USB loss or Pi crash can leave the last pulse active, so servo power is the real stop. The first move after power on is not speed limited. The robot program does not read the calibration file yet.
+
+## 2026-12-24 · Owner bench check
+All four loose servos work and echo is acceptable per owner. Pi `~/servo-calibration.json` and calibrator state agree: 0 camera pan, 1 camera tilt, 2 pointer pan, 3 pointer tilt. Each is 1000/1500/2000 µs, not reversed. Not a measured range for final hardware. No pointer switch fitted. Do not use legacy switch assignments; channel 2 is a servo. No changes to audio or deployment.
+
+## 2026-12-24 · Live bench aiming
+TPP-03d · Owner: "enable everything. this is on the bench. it is just moving servos". Uncommitted atop `f6bd842`.
+- Camera and Pointer pads aim channels 0/1 and 2/3 using `~/servo-calibration.json` (`robot/config/axes.go`, `TPP_BENCH_FILE`). No switch output; drive stays no-op (no motor hardware). STOP, drive release, lease expiry and disconnect switch the four channels off.
+- Signaling now requires same origin and bench mode listens on loopback only, so use the SSH forward; `http://tpp.local:8080` no longer works.
+- Pi runs `/home/mattmc/tpp-dev-obacxJuJ`; calibrator stopped. Rollback: copy `/home/mattmc/tpp-dev-obacxJuJ/rollback-90-development.conf` over the service drop-in, daemon-reload, restart.
+- Omen build, vet, race tests (Chromium moves both pads against fake servos) and five Node tests passed; Pi build passed. Startup log: four channels off, no restarts.
+- Not verified: movement of real servos from the pilot page. The end-to-end attempt was refused because the owner's tab held the pilot slot.
+
+## 2026-12-24 · Pilot aiming confirmed
+TPP-03d · Owner reports live Camera and Pointer control from the pilot page works as expected. Loose bench servos only.
+
 For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.
