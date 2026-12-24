@@ -156,4 +156,7 @@ TPP-02/03/07 · Reviewed source through `5820388` on `tppv4`. `b8b0367` added CE
 
 `robot/cmd/robot/main.go` parks the pointer on bench startup; `robot/internal/control/dispatcher.go` parks on stop or expiry of fresh pointer commands. The pilot repeats aim while held. The owner confirmed parking, not an electrical cutoff. No emitter is attached. `e51d73c` added independent square travel. Reran `node --test tests/*.test.mjs` on omen: 11 passed. This documentation pass changed no code, deployed nothing and did not exercise hardware.
 
+## 2026-12-24 · Roadmap priorities
+TPP-07c · Documentation only, based on `93e4d0b`. Added [[TPP - Roadmap and Backlog#Recommended execution order|eight priorities]] and specific acceptance checks under the original milestone IDs. Bench verification comes before the private cellular trial. No hardware tests, deployment or new approvals.
+
 For future entries include date, task ID, revision, environment, changes, checks and outcomes, limitations and follow-up. Link decisions rather than copying them.
